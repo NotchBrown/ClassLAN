@@ -38,6 +38,7 @@
 #include <QUuid>
 #include <QVector>
 #include <QWidget>
+#include <QActionGroup>
 
 #include <functional>
 #include <memory>

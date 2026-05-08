@@ -11,7 +11,9 @@ QT_END_NAMESPACE
 
 class ClassMgrWidget;
 class ClassPathEditorWidget;
-class RemoteSettingsWidget;
+class RemoteSettingsDialog;
+class StudentViewer;
+class StartClassDialog;
 
 class MainWindow final : public QMainWindow {
   Q_OBJECT
@@ -23,7 +25,12 @@ public:
 private slots:
   void openClassManager();
   void openPathEditor();
+  void openStudentViewer();
   void onRemoteTriggered();
+  void onStartClassTriggered();
+  void onListViewTriggered();
+  void onThumbnailViewTriggered();
+  void onControlPanelTriggered();
   void onWindowCascade();
   void onWindowTile();
   void onWindowCloseAll();
@@ -32,11 +39,14 @@ private slots:
 
 private:
   void activateOrAddSubWindow(QWidget *widget, const QString &title);
+  void setupViewMenu();
 
   std::unique_ptr<Ui::MainWindow> ui;
   StudentMgmtService m_studentService;
   ClassMgrWidget *m_classMgrWidget = nullptr;
   ClassPathEditorWidget *m_pathEditorWidget = nullptr;
-  RemoteSettingsWidget *m_remoteSettingsWidget = nullptr;
+  RemoteSettingsDialog *m_remoteSettingsWidget = nullptr;
+  StudentViewer *m_studentViewerWidget = nullptr;
+  QMenu *m_viewMenu = nullptr;
   int m_defaultPort = 8888;
 };

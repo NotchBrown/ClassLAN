@@ -60,7 +60,12 @@ if (-not (Test-Path $windeployqt)) {
 function Remove-IfExists {
     param([string]$PathValue)
     if (Test-Path $PathValue) {
-        Remove-Item -Path $PathValue -Recurse -Force
+        try {
+            Remove-Item -Path $PathValue -Recurse -Force -ErrorAction Stop
+            Write-Host "Removed: $PathValue"
+        } catch {
+            Write-Warning "Failed to remove $PathValue : $_"
+        }
     }
 }
 

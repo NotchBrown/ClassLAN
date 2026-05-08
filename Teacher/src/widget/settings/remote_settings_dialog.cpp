@@ -1,22 +1,22 @@
 #include "widget/settings/remote_settings_dialog.h"
 #include "ui_remote_settings_dialog.h"
 
-RemoteSettingsWidget::RemoteSettingsWidget(QWidget *parent)
-    : QWidget(parent), ui(std::make_unique<Ui::RemoteSettingsWidget>()) {
+RemoteSettingsDialog::RemoteSettingsDialog(QWidget *parent)
+    : QWidget(parent), ui(std::make_unique<Ui::RemoteSettingsDialog>()) {
   ui->setupUi(this);
 }
 
-RemoteSettingsWidget::~RemoteSettingsWidget() = default;
+RemoteSettingsDialog::~RemoteSettingsDialog() = default;
 
-int RemoteSettingsWidget::port() const {
+int RemoteSettingsDialog::port() const {
   return ui->spinPort->value();
 }
 
-void RemoteSettingsWidget::setPort(int port) {
+void RemoteSettingsDialog::setPort(int port) {
   ui->spinPort->setValue(port);
 }
 
-void RemoteSettingsWidget::on_btnOk_clicked() {
+void RemoteSettingsDialog::on_btnOk_clicked() {
   if (parentWidget()) {
     parentWidget()->close();
   } else {
@@ -24,7 +24,7 @@ void RemoteSettingsWidget::on_btnOk_clicked() {
   }
 }
 
-void RemoteSettingsWidget::on_btnCancel_clicked() {
+void RemoteSettingsDialog::on_btnCancel_clicked() {
   if (parentWidget()) {
     parentWidget()->close();
   } else {

@@ -4,16 +4,16 @@
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
-class RemoteSettingsWidget;
+class RemoteSettingsDialog;
 }
 QT_END_NAMESPACE
 
-class RemoteSettingsWidget final : public QWidget {
+class RemoteSettingsDialog final : public QWidget {
   Q_OBJECT
 
 public:
-  explicit RemoteSettingsWidget(QWidget *parent = nullptr);
-  ~RemoteSettingsWidget() override;
+  explicit RemoteSettingsDialog(QWidget *parent = nullptr);
+  ~RemoteSettingsDialog() override;
 
   int port() const;
   void setPort(int port);
@@ -26,5 +26,5 @@ signals:
   void closed();
 
 private:
-  std::unique_ptr<Ui::RemoteSettingsWidget> ui;
+  std::unique_ptr<Ui::RemoteSettingsDialog> ui;
 };

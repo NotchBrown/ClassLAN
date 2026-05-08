@@ -18,6 +18,14 @@ set(STUDENT_SOURCES
     src/widget/main_window/main_window.cpp
     inc/widget/main_window/main_window.h
     src/widget/main_window/main_window.ui
+    src/widget/settings/settings_widget.cpp
+    inc/widget/settings/settings_widget.h
+    src/widget/settings/settings_widget.ui
+    src/widget/connect/connect_dialog.cpp
+    inc/widget/connect/connect_dialog.h
+    src/widget/connect/connect_dialog.ui
+    src/client/class_client.cpp
+    inc/client/class_client.h
 )
 
 qt_add_executable(ClassLANStudent WIN32 ${STUDENT_SOURCES})
@@ -26,6 +34,9 @@ target_include_directories(ClassLANStudent PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/inc
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/main_window
+    ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/settings
+    ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/connect
+    ${CMAKE_CURRENT_SOURCE_DIR}/inc/client
 )
 
 target_link_libraries(ClassLANStudent PRIVATE
