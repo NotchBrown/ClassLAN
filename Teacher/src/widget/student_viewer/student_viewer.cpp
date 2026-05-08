@@ -2,6 +2,8 @@
 #include "ui_student_viewer.h"
 #include "widget/student_card/student_card.h"
 #include "service/student_mgmt_service.h"
+#include <QListWidget>
+#include <QListWidgetItem>
 
 StudentViewer::StudentViewer(StudentMgmtService *service, QWidget *parent)
     : QWidget(parent), ui(std::make_unique<Ui::StudentViewer>()), m_service(service) {
@@ -62,6 +64,22 @@ void StudentViewer::updateStudentView() {
     return;
   }
 
+  // Collect all students first
+  QList<teacher::StudentRecord> allStudents;
+  for (const QString &groupName : groups) {
+    QStringList classes = m_service->classNames(groupName, &error);
+    if (error.isEmpty()) {
+      for (const QString &className : classes) {
+        QList<teacher::StudentRecord> students = m_service->students(groupName, className, &error);
+        if (error.isEmpty()) {
+          for (const teacher::StudentRecord &student : students) {
+            allStudents.append(student);
+          }
+        }
+      }
+    }
+  }
+
   // Create layout based on view mode
   if (m_currentViewMode == ViewMode::ThumbnailView) {
     auto *gridLayout = new QGridLayout(ui->studentContainer);
@@ -72,50 +90,33 @@ void StudentViewer::updateStudentView() {
     int col = 0;
     int maxCols = 4;
 
-    for (const QString &groupName : groups) {
-      QStringList classes = m_service->classNames(groupName, &error);
-      if (error.isEmpty()) {
-        for (const QString &className : classes) {
-          QList<teacher::StudentRecord> students = m_service->students(groupName, className, &error);
-          if (error.isEmpty()) {
-            for (const teacher::StudentRecord &student : students) {
-              auto *card = new StudentCard();
-              card->setStudentName(student.name);
-              card->setStudentId(student.studentId);
-              card->setStatus("Offline");
-              gridLayout->addWidget(card, row, col);
+    for (const teacher::StudentRecord &student : allStudents) {
+      auto *card = new StudentCard();
+      card->setStudentName(student.name);
+      card->setStudentId(student.studentId);
+      card->setStatus("Offline");
+      gridLayout->addWidget(card, row, col);
 
-              col++;
-              if (col >= maxCols) {
-                col = 0;
-                row++;
-              }
-            }
-          }
-        }
+      col++;
+      if (col >= maxCols) {
+        col = 0;
+        row++;
       }
     }
   } else {
+    auto *listWidget = new QListWidget(ui->studentContainer);
     auto *vLayout = new QVBoxLayout(ui->studentContainer);
-    vLayout->setSpacing(5);
-    vLayout->setContentsMargins(10, 10, 10, 10);
+    vLayout->setSpacing(0);
+    vLayout->setContentsMargins(0, 0, 0, 0);
+    vLayout->addWidget(listWidget);
 
-    for (const QString &groupName : groups) {
-      QStringList classes = m_service->classNames(groupName, &error);
-      if (error.isEmpty()) {
-        for (const QString &className : classes) {
-          QList<teacher::StudentRecord> students = m_service->students(groupName, className, &error);
-          if (error.isEmpty()) {
-            for (const teacher::StudentRecord &student : students) {
-              auto *card = new StudentCard();
-              card->setStudentName(student.name);
-              card->setStudentId(student.studentId);
-              card->setStatus("Offline");
-              vLayout->addWidget(card);
-            }
-          }
-        }
-      }
+    for (const teacher::StudentRecord &student : allStudents) {
+      QString itemText = QString("[%1] %2 - Offline")
+        .arg(student.studentId)
+        .arg(student.name);
+      auto *item = new QListWidgetItem(itemText);
+      item->setData(Qt::UserRole, student.studentId);
+      listWidget->addItem(item);
     }
   }
 }

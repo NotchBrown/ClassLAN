@@ -1,7 +1,8 @@
 #pragma once
 
 #include <QObject>
-#include <QSslSocket>
+#include <QJsonObject>
+#include <QTcpSocket>
 #include <QTimer>
 #include <memory>
 
@@ -16,52 +17,59 @@ public:
   enum class ClientState {
     CS0_DISCONNECTED,
     CS1_CONNECTING,
-    CS2_SSL_HANDSHAKE,
+    CS2_CONNECTED,
     CS3_AUTHENTICATING,
-    CS4_CONNECTED,
-    CS5_ERROR
+    CS4_AUTHENTICATED,
+    CS5_SIGNING_IN,
+    CS6_CONNECTED,
+    CS7_ERROR
   };
 
   explicit ClassClient(QObject *parent = nullptr);
   ~ClassClient() override;
 
-  bool connectToServer(const QString &host, int port, const QString &password, const StudentIdentity &identity);
+  bool connectToServer(const QString &host, int port, const QString &password);
+  bool signIn(const StudentIdentity &identity);
   void disconnectFromServer();
   ClientState getState() const;
   QString getStateString() const;
   QString getConnectedClientId() const;
+  QString getClassName() const;
 
 signals:
   void stateChanged(int state);
-  void connectionEstablished(const QString &clientId);
-  void connectionFailed(const QString &reason);
+  void authSuccess(const QString &sessionToken);
+  void authFailed(const QString &reason);
+  void signInSuccess(const QString &clientId, const QString &className);
+  void signInFailed(const QString &reason);
   void disconnected();
   void heartbeatTimeout();
 
 private slots:
   void onConnected();
-  void onSslErrors(const QList<QSslError> &errors);
-  void onEncrypted();
   void onReadyRead();
   void onDisconnected();
   void onError(QAbstractSocket::SocketError error);
   void onHeartbeatTimer();
-  void sendHeartbeat();
+  void onConnectTimeout();
 
 private:
   void processMessage(const QByteArray &data);
   void sendMessage(const QString &type, const QJsonObject &data);
-  void authenticate();
+  void sendAuthRequest();
 
-  QSslSocket m_socket;
+  QTcpSocket m_socket;
+  QByteArray m_readBuffer;
   QTimer m_heartbeatTimer;
   QTimer m_connectTimeoutTimer;
   
   QString m_host;
   int m_port = 0;
   QString m_password;
+  QString m_sessionToken;
   StudentIdentity m_identity;
   QString m_clientId;
+  QString m_className;
   
   ClientState m_state = ClientState::CS0_DISCONNECTED;
   

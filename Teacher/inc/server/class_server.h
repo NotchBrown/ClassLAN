@@ -1,10 +1,9 @@
 #pragma once
 
 #include <QObject>
+#include <QJsonObject>
 #include <QTcpServer>
-#include <QSslSocket>
-#include <QSslCertificate>
-#include <QSslKey>
+#include <QTcpSocket>
 #include <QTimer>
 #include <QMap>
 #include <memory>
@@ -39,35 +38,35 @@ signals:
 
 private slots:
   void onNewConnection();
-  void onSslErrors(const QList<QSslError> &errors);
   void onReadyRead();
   void onDisconnected();
   void onHeartbeatTimer();
 
 private:
-  bool loadSslCertificate();
-  bool generateSelfSignedCertificate();
-  void processMessage(QSslSocket *socket, const QByteArray &data);
-  void sendResponse(QSslSocket *socket, const QString &type, const QJsonObject &data);
-  void authenticateClient(QSslSocket *socket, const QJsonObject &authData);
+  void processMessage(QTcpSocket *socket, const QByteArray &data);
+  void sendResponse(QTcpSocket *socket, const QString &type, const QJsonObject &data);
+  void handleAuthRequest(QTcpSocket *socket, const QJsonObject &authData);
+  void handleSignInRequest(QTcpSocket *socket, const QJsonObject &signInData);
 
   QTcpServer m_server;
-  QSslCertificate m_certificate;
-  QSslKey m_privateKey;
   QString m_password;
   QString m_groupName;
   ServerState m_state = ServerState::SS0_STOPPED;
 
   struct ClientInfo {
-    QSslSocket *socket = nullptr;
+    QTcpSocket *socket = nullptr;
     QString clientId;
     QString studentId;
     QString studentName;
     QString classCode;
+    QString sessionToken;
     qint64 lastHeartbeat = 0;
     bool authenticated = false;
+    bool signedIn = false;
   };
-  QMap<QSslSocket*, ClientInfo> m_clients;
+  QMap<QTcpSocket*, ClientInfo> m_clients;
+  QMap<QString, QTcpSocket*> m_sessionTokens;
+  QMap<QTcpSocket*, QByteArray> m_readBuffers;
 
   QTimer m_heartbeatTimer;
   static constexpr int kHeartbeatInterval = 10000;  // 10 seconds

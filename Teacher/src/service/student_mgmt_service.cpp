@@ -144,39 +144,6 @@ QStringList StudentMgmtService::groupNames(QString *error) const {
   return result;
 }
 
-QStringList StudentMgmtService::classNames(const QString &groupName, QString *error) const {
-  QStringList result;
-  const QString activeDb = activeDbOrError(error);
-  if (activeDb.isEmpty()) {
-    return result;
-  }
-
-  withDatabase(
-      activeDb,
-      [&](QSqlDatabase &db, QString *handlerError) {
-        QSqlQuery query(db);
-        query.prepare(
-            "SELECT c.name FROM classes c "
-            "JOIN groups g ON g.id = c.group_id "
-            "WHERE g.name = ? "
-            "ORDER BY c.name ASC");
-        query.addBindValue(groupName);
-        if (!query.exec()) {
-          if (handlerError) {
-            *handlerError = query.lastError().text();
-          }
-          return false;
-        }
-        while (query.next()) {
-          result.push_back(query.value(0).toString());
-        }
-        return true;
-      },
-      error);
-
-  return result;
-}
-
 QList<teacher::StudentRecord> StudentMgmtService::students(const QString &groupName, const QString &className,
                                                            QString *error) const {
   QList<teacher::StudentRecord> result;
@@ -285,10 +252,9 @@ bool StudentMgmtService::deleteGroup(const QString &groupName, QString *error) {
 }
 
 bool StudentMgmtService::upsertClass(const QString &groupName, const QString &className, QString *error) {
-  const QString normalizedClass = className.trimmed();
-  if (normalizedClass.isEmpty()) {
+  if (!teacher::fixedClassNames().contains(className)) {
     if (error) {
-      *error = "Class name cannot be empty.";
+      *error = QString("Class '%1' is not in fixed class set.").arg(className);
     }
     return false;
   }
@@ -300,7 +266,7 @@ bool StudentMgmtService::upsertClass(const QString &groupName, const QString &cl
 
   const bool ok = withDatabase(
       activeDb,
-      [&](QSqlDatabase &db, QString *handlerError) { return ensureGroupAndClass(db, groupName, normalizedClass, handlerError); },
+      [&](QSqlDatabase &db, QString *handlerError) { return ensureGroupAndClass(db, groupName, className, handlerError); },
       error);
 
   if (ok) {
@@ -346,10 +312,9 @@ bool StudentMgmtService::deleteClass(const QString &groupName, const QString &cl
 
 bool StudentMgmtService::upsertStudent(const QString &groupName, const QString &className,
                                        const teacher::StudentRecord &student, QString *error) {
-  const QString normalizedClass = className.trimmed();
-  if (normalizedClass.isEmpty()) {
+  if (!teacher::fixedClassNames().contains(className)) {
     if (error) {
-      *error = "Class name cannot be empty.";
+      *error = QString("Class '%1' is not in fixed class set.").arg(className);
     }
     return false;
   }
@@ -368,7 +333,7 @@ bool StudentMgmtService::upsertStudent(const QString &groupName, const QString &
   const bool ok = withDatabase(
       activeDb,
       [&](QSqlDatabase &db, QString *handlerError) {
-        if (!ensureGroupAndClass(db, groupName, normalizedClass, handlerError)) {
+        if (!ensureGroupAndClass(db, groupName, className, handlerError)) {
           return false;
         }
 
@@ -381,7 +346,7 @@ bool StudentMgmtService::upsertStudent(const QString &groupName, const QString &
             "name = excluded.name, "
             "password = excluded.password");
         query.addBindValue(groupName.trimmed());
-        query.addBindValue(normalizedClass);
+        query.addBindValue(className.trimmed());
         query.addBindValue(student.studentId.trimmed());
         query.addBindValue(student.name.trimmed());
         query.addBindValue(student.password.trimmed());
@@ -443,6 +408,13 @@ bool StudentMgmtService::deleteStudent(const QString &groupName, const QString &
 
 bool StudentMgmtService::exportCsvTemplate(const QString &filePath, const QString &groupName, const QString &className,
                                            QString *error) const {
+  if (!teacher::fixedClassNames().contains(className)) {
+    if (error) {
+      *error = QString("Class '%1' is not in fixed class set.").arg(className);
+    }
+    return false;
+  }
+
   QFile file(filePath);
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
     if (error) {
@@ -452,8 +424,6 @@ bool StudentMgmtService::exportCsvTemplate(const QString &filePath, const QStrin
   }
 
   QTextStream stream(&file);
-  stream.setEncoding(QStringConverter::Utf8);
-  stream << "\xEF\xBB\xBF";
   stream << "Group,Class,StudentID,Name,Password\n";
   stream << csvEscape(groupName) << "," << csvEscape(className) << ",10001,StudentName,123456\n";
   stream << csvEscape(groupName) << "," << csvEscape(className) << ",,,\n";
@@ -477,8 +447,6 @@ bool StudentMgmtService::exportGroupClassData(const QString &filePath, const QSt
   }
 
   QTextStream stream(&file);
-  stream.setEncoding(QStringConverter::Utf8);
-  stream << "\xEF\xBB\xBF";
   stream << "Group,Class,StudentID,Name,Password\n";
   for (const teacher::StudentRecord &student : studentList) {
     stream << csvEscape(groupName) << "," << csvEscape(className) << "," << csvEscape(student.studentId) << ","
@@ -502,7 +470,6 @@ bool StudentMgmtService::importCsvTemplate(const QString &filePath, QString *err
   }
 
   QTextStream stream(&file);
-  stream.setEncoding(QStringConverter::Utf8);
   QString headerLine;
   while (!stream.atEnd()) {
     headerLine = stream.readLine();
@@ -611,6 +578,13 @@ bool StudentMgmtService::importCsvTemplate(const QString &filePath, QString *err
     if (templateGroup != groupValue || templateClass != classValue) {
       if (error) {
         *error = "Each template file must use one Group and one Class definition.";
+      }
+      return false;
+    }
+
+    if (!teacher::fixedClassNames().contains(templateClass)) {
+      if (error) {
+        *error = QString("Class '%1' is not in fixed class set.").arg(templateClass);
       }
       return false;
     }
@@ -878,6 +852,13 @@ bool StudentMgmtService::ensureGroupAndClass(QSqlDatabase &db, const QString &gr
   if (normalizedGroup.isEmpty() || normalizedClass.isEmpty()) {
     if (error) {
       *error = "Group/Class cannot be empty.";
+    }
+    return false;
+  }
+
+  if (!teacher::fixedClassNames().contains(normalizedClass)) {
+    if (error) {
+      *error = QString("Class '%1' is not in fixed class set.").arg(normalizedClass);
     }
     return false;
   }

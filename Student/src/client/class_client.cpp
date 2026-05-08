@@ -3,31 +3,24 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QDateTime>
+#include <QDebug>
 
 namespace student {
 
 ClassClient::ClassClient(QObject *parent) : QObject(parent) {
-  connect(&m_socket, &QSslSocket::connected, this, &ClassClient::onConnected);
-  connect(&m_socket, &QSslSocket::sslErrors, this, &ClassClient::onSslErrors);
-  connect(&m_socket, &QSslSocket::encrypted, this, &ClassClient::onEncrypted);
-  connect(&m_socket, &QSslSocket::readyRead, this, &ClassClient::onReadyRead);
-  connect(&m_socket, &QSslSocket::disconnected, this, &ClassClient::onDisconnected);
-  connect(&m_socket, &QSslSocket::errorOccurred, this, &ClassClient::onError);
-  
+  connect(&m_socket, &QTcpSocket::connected, this, &ClassClient::onConnected);
+  connect(&m_socket, &QTcpSocket::readyRead, this, &ClassClient::onReadyRead);
+  connect(&m_socket, &QTcpSocket::disconnected, this, &ClassClient::onDisconnected);
+  connect(&m_socket, &QTcpSocket::errorOccurred, this, &ClassClient::onError);
   connect(&m_heartbeatTimer, &QTimer::timeout, this, &ClassClient::onHeartbeatTimer);
-  connect(&m_connectTimeoutTimer, &QTimer::timeout, this, [this]() {
-    m_state = ClientState::CS5_ERROR;
-    emit stateChanged(static_cast<int>(m_state));
-    emit connectionFailed("Connection timeout");
-    m_socket.close();
-  });
+  connect(&m_connectTimeoutTimer, &QTimer::timeout, this, &ClassClient::onConnectTimeout);
 }
 
 ClassClient::~ClassClient() {
   disconnectFromServer();
 }
 
-bool ClassClient::connectToServer(const QString &host, int port, const QString &password, const StudentIdentity &identity) {
+bool ClassClient::connectToServer(const QString &host, int port, const QString &password) {
   if (m_state != ClientState::CS0_DISCONNECTED) {
     return false;
   }
@@ -35,34 +28,55 @@ bool ClassClient::connectToServer(const QString &host, int port, const QString &
   m_host = host;
   m_port = port;
   m_password = password;
-  m_identity = identity;
+  m_sessionToken.clear();
   m_clientId.clear();
+  m_className.clear();
+  m_readBuffer.clear();
 
   m_state = ClientState::CS1_CONNECTING;
   emit stateChanged(static_cast<int>(m_state));
 
   m_connectTimeoutTimer.start(kConnectTimeout);
-  m_socket.connectToHostEncrypted(host, port);
+  m_socket.connectToHost(host, port);
 
+  STUDENT_DEBUG << "Connecting to server" << host << ":" << port;
+  return true;
+}
+
+bool ClassClient::signIn(const StudentIdentity &identity) {
+  if (m_state != ClientState::CS4_AUTHENTICATED) {
+    return false;
+  }
+
+  m_identity = identity;
+  m_state = ClientState::CS5_SIGNING_IN;
+  emit stateChanged(static_cast<int>(m_state));
+
+  QJsonObject signInData;
+  signInData["sessionToken"] = m_sessionToken;
+  signInData["classCode"] = identity.classCode;
+  signInData["studentId"] = identity.studentId;
+  signInData["studentName"] = identity.studentName;
+  signInData["password"] = identity.password;
+  // Include explicit grade/class fields to match server-side expectations
+  signInData["grade"] = identity.grade;
+  signInData["class"] = identity.cls;
+
+  sendMessage("SIGN_IN_REQUEST", signInData);
+  
+  STUDENT_DEBUG << "Signing in as" << identity.studentName << "(" << identity.studentId << ")";
   return true;
 }
 
 void ClassClient::disconnectFromServer() {
-  if (m_state == ClientState::CS0_DISCONNECTED) {
-    return;
-  }
-
-  if (m_socket.isOpen()) {
+  if (m_state != ClientState::CS0_DISCONNECTED) {
     sendMessage("DISCONNECT", {});
     m_socket.close();
+    m_heartbeatTimer.stop();
+    m_state = ClientState::CS0_DISCONNECTED;
+    emit stateChanged(static_cast<int>(m_state));
+    STUDENT_DEBUG << "Disconnected from server";
   }
-
-  m_heartbeatTimer.stop();
-  m_connectTimeoutTimer.stop();
-  
-  m_state = ClientState::CS0_DISCONNECTED;
-  emit stateChanged(static_cast<int>(m_state));
-  emit disconnected();
 }
 
 ClassClient::ClientState ClassClient::getState() const {
@@ -73,10 +87,12 @@ QString ClassClient::getStateString() const {
   switch (m_state) {
     case ClientState::CS0_DISCONNECTED: return "Disconnected";
     case ClientState::CS1_CONNECTING: return "Connecting";
-    case ClientState::CS2_SSL_HANDSHAKE: return "SSL Handshake";
+    case ClientState::CS2_CONNECTED: return "Connected";
     case ClientState::CS3_AUTHENTICATING: return "Authenticating";
-    case ClientState::CS4_CONNECTED: return "Connected";
-    case ClientState::CS5_ERROR: return "Error";
+    case ClientState::CS4_AUTHENTICATED: return "Authenticated";
+    case ClientState::CS5_SIGNING_IN: return "Signing in";
+    case ClientState::CS6_CONNECTED: return "Connected";
+    case ClientState::CS7_ERROR: return "Error";
     default: return "Unknown";
   }
 }
@@ -85,71 +101,67 @@ QString ClassClient::getConnectedClientId() const {
   return m_clientId;
 }
 
+QString ClassClient::getClassName() const {
+  return m_className;
+}
+
 void ClassClient::onConnected() {
-  m_state = ClientState::CS2_SSL_HANDSHAKE;
-  emit stateChanged(static_cast<int>(m_state));
-}
-
-void ClassClient::onSslErrors(const QList<QSslError> &errors) {
-  m_socket.ignoreSslErrors();
-}
-
-void ClassClient::onEncrypted() {
   m_connectTimeoutTimer.stop();
-  m_state = ClientState::CS3_AUTHENTICATING;
+
+  m_state = ClientState::CS2_CONNECTED;
   emit stateChanged(static_cast<int>(m_state));
-  authenticate();
+
+  qDebug() << "Connected to server, sending auth request";
+  sendAuthRequest();
 }
 
 void ClassClient::onReadyRead() {
-  QByteArray data = m_socket.readAll();
-  processMessage(data);
+  m_readBuffer.append(m_socket.readAll());
+
+  while (true) {
+    int newlineIndex = m_readBuffer.indexOf('\n');
+    if (newlineIndex < 0) {
+      break;
+    }
+
+    QByteArray frame = m_readBuffer.left(newlineIndex).trimmed();
+    m_readBuffer.remove(0, newlineIndex + 1);
+
+    if (!frame.isEmpty()) {
+      processMessage(frame);
+    }
+  }
 }
 
 void ClassClient::onDisconnected() {
   m_heartbeatTimer.stop();
-  m_connectTimeoutTimer.stop();
-  
-  m_state = ClientState::CS0_DISCONNECTED;
-  emit stateChanged(static_cast<int>(m_state));
-  emit disconnected();
+  if (m_state != ClientState::CS0_DISCONNECTED) {
+    m_state = ClientState::CS0_DISCONNECTED;
+    emit stateChanged(static_cast<int>(m_state));
+    emit disconnected();
+    qDebug() << "Disconnected from server";
+  }
 }
 
 void ClassClient::onError(QAbstractSocket::SocketError error) {
   m_connectTimeoutTimer.stop();
+  qWarning() << "Socket error:" << m_socket.errorString();
   
-  m_state = ClientState::CS5_ERROR;
+  m_state = ClientState::CS7_ERROR;
   emit stateChanged(static_cast<int>(m_state));
-  
-  QString reason;
-  switch (error) {
-    case QAbstractSocket::ConnectionRefusedError:
-      reason = "Connection refused";
-      break;
-    case QAbstractSocket::RemoteHostClosedError:
-      reason = "Remote host closed";
-      break;
-    case QAbstractSocket::HostNotFoundError:
-      reason = "Host not found";
-      break;
-    case QAbstractSocket::SocketTimeoutError:
-      reason = "Connection timeout";
-      break;
-    default:
-      reason = "Connection error";
-  }
-  
-  emit connectionFailed(reason);
+  emit authFailed(m_socket.errorString());
 }
 
 void ClassClient::onHeartbeatTimer() {
-  sendHeartbeat();
+  sendMessage("HEARTBEAT", {});
 }
 
-void ClassClient::sendHeartbeat() {
-  if (m_state == ClientState::CS4_CONNECTED && m_socket.isOpen()) {
-    sendMessage("HEARTBEAT", {});
-  }
+void ClassClient::onConnectTimeout() {
+  m_socket.abort();
+  m_state = ClientState::CS7_ERROR;
+  emit stateChanged(static_cast<int>(m_state));
+  emit authFailed("Connection timeout");
+  qWarning() << "Connection timeout";
 }
 
 void ClassClient::processMessage(const QByteArray &data) {
@@ -157,6 +169,7 @@ void ClassClient::processMessage(const QByteArray &data) {
   QJsonDocument doc = QJsonDocument::fromJson(data, &parseError);
   
   if (parseError.error != QJsonParseError::NoError) {
+    qWarning() << "Invalid JSON received:" << parseError.errorString();
     return;
   }
 
@@ -166,54 +179,78 @@ void ClassClient::processMessage(const QByteArray &data) {
 
   QJsonObject obj = doc.object();
   QString type = obj["type"].toString();
-  QJsonObject responseData = obj["data"].toObject();
-
+  QJsonObject dataObj = obj["data"].toObject();
+  
+  STUDENT_DEBUG << "Received message type:" << type;
+  
   if (type == "AUTH_RESPONSE") {
-    bool success = responseData["success"].toBool();
+    bool success = dataObj["success"].toBool(false);
     if (success) {
-      m_clientId = responseData["clientId"].toString();
-      m_state = ClientState::CS4_CONNECTED;
+      m_sessionToken = dataObj["sessionToken"].toString();
+      m_state = ClientState::CS4_AUTHENTICATED;
       emit stateChanged(static_cast<int>(m_state));
-      emit connectionEstablished(m_clientId);
-      m_heartbeatTimer.start(kHeartbeatInterval);
+      emit authSuccess(m_sessionToken);
+      STUDENT_DEBUG << "Auth success, session token:" << m_sessionToken;
     } else {
-      QString reason = responseData["reason"].toString();
-      m_state = ClientState::CS5_ERROR;
+      QString reason = dataObj["reason"].toString("Unknown error");
+      m_state = ClientState::CS7_ERROR;
       emit stateChanged(static_cast<int>(m_state));
-      emit connectionFailed(reason);
-      m_socket.close();
+      emit authFailed(reason);
+      qWarning() << "Auth failed:" << reason;
+    }
+  } else if (type == "SIGN_IN_RESPONSE") {
+    bool success = dataObj["success"].toBool(false);
+    if (success) {
+      m_clientId = dataObj["clientId"].toString();
+      m_className = dataObj["className"].toString();
+      m_state = ClientState::CS6_CONNECTED;
+      emit stateChanged(static_cast<int>(m_state));
+      emit signInSuccess(m_clientId, m_className);
+      m_heartbeatTimer.start(kHeartbeatInterval);
+      STUDENT_DEBUG << "Sign in success, clientId:" << m_clientId;
+    } else {
+      QString reason = dataObj["reason"].toString("Unknown error");
+      m_state = ClientState::CS7_ERROR;
+      emit stateChanged(static_cast<int>(m_state));
+      emit signInFailed(reason);
+      qWarning() << "Sign in failed:" << reason;
     }
   } else if (type == "HEARTBEAT") {
+    // Do nothing, just acknowledge
   } else if (type == "DISCONNECT") {
-    disconnectFromServer();
+    m_heartbeatTimer.stop();
+    m_state = ClientState::CS0_DISCONNECTED;
+    emit stateChanged(static_cast<int>(m_state));
+    emit disconnected();
   } else if (type == "ERROR") {
-    QString reason = responseData["reason"].toString();
-    emit connectionFailed(reason);
+    QString reason = dataObj["reason"].toString("Unknown error");
+    qWarning() << "Server error:" << reason;
   }
 }
 
 void ClassClient::sendMessage(const QString &type, const QJsonObject &data) {
-  if (!m_socket.isOpen()) {
+  if (m_socket.state() != QAbstractSocket::ConnectedState) {
     return;
   }
 
-  QJsonObject message;
-  message["type"] = type;
-  message["timestamp"] = QDateTime::currentMSecsSinceEpoch();
-  message["data"] = data;
+  QJsonObject msg;
+  msg["type"] = type;
+  msg["timestamp"] = QDateTime::currentMSecsSinceEpoch();
+  msg["data"] = data;
 
-  QJsonDocument doc(message);
-  m_socket.write(doc.toJson(QJsonDocument::Compact));
+  QJsonDocument doc(msg);
+  QByteArray payload = doc.toJson(QJsonDocument::Compact);
+  payload.append('\n');
+  m_socket.write(payload);
   m_socket.flush();
 }
 
-void ClassClient::authenticate() {
+void ClassClient::sendAuthRequest() {
+  m_state = ClientState::CS3_AUTHENTICATING;
+  emit stateChanged(static_cast<int>(m_state));
+
   QJsonObject authData;
   authData["password"] = m_password;
-  authData["studentId"] = m_identity.studentId;
-  authData["studentName"] = m_identity.studentName;
-  authData["classCode"] = m_identity.classCode;
-
   sendMessage("AUTH_REQUEST", authData);
 }
 

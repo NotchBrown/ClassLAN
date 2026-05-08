@@ -7,9 +7,17 @@
 #include "widget/settings/start_class_dialog.h"
 #include "widget/student_viewer/student_viewer.h"
 #include "service/student_mgmt_service.h"
+#include "server/class_server.h"
+#include <QSettings>
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_unique<Ui::MainWindow>()) {
   ui->setupUi(this);
+
+  m_classServer = new ClassServer(this);
+
+  // Load default port from settings
+  QSettings settings("ClassLAN", "Teacher");
+  m_defaultPort = settings.value("defaultPort", 8888).toInt();
 
   setupViewMenu();
 
@@ -29,6 +37,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   });
   connect(&m_studentService, &StudentMgmtService::errorOccurred, this, &MainWindow::onServiceError);
   connect(ui->mdiArea, &QMdiArea::subWindowActivated, this, &MainWindow::updateWindowMenu);
+
+  connect(m_classServer, &ClassServer::stateChanged, this, &MainWindow::onServerStateChanged);
+  connect(m_classServer, &ClassServer::clientConnected, this, &MainWindow::onClientConnected);
+  connect(m_classServer, &ClassServer::clientDisconnected, this, &MainWindow::onClientDisconnected);
 
   updateWindowMenu();
 
@@ -88,12 +100,9 @@ void MainWindow::openStudentViewer() {
     m_studentViewerWidget->show();
     ui->mdiArea->setActiveSubWindow(subWindow);
 
-    // Insert View menu between Settings and Window
-    ui->menuBar->insertMenu(ui->menuWindow->menuAction(), m_viewMenu);
-
     connect(m_studentViewerWidget, &QObject::destroyed, this, [this]() {
       m_studentViewerWidget = nullptr;
-      ui->menuBar->removeAction(m_viewMenu->menuAction());
+      updateWindowMenu();
     });
     return;
   }
@@ -102,6 +111,18 @@ void MainWindow::openStudentViewer() {
 }
 
 void MainWindow::onStartClassTriggered() {
+  if (m_classServer->getState() != ClassServer::ServerState::SS0_STOPPED) {
+    QMessageBox::StandardButton reply = QMessageBox::question(
+      this, "Class Already Started", 
+      "A class is already running. Do you want to stop it and start a new one?",
+      QMessageBox::Yes | QMessageBox::No
+    );
+    if (reply == QMessageBox::Yes) {
+      m_classServer->stopServer();
+    }
+    return;
+  }
+
   StartClassDialog dialog(&m_studentService, this);
   dialog.setDefaultPort(m_defaultPort);
 
@@ -123,15 +144,36 @@ void MainWindow::onStartClassTriggered() {
       return;
     }
 
-    // TODO: Start the server with SSL + password authentication
-    statusBar()->showMessage(QString("Starting class: %1 on port %2").arg(config.groupName).arg(config.port));
+    if (m_classServer->startServer(config.port, config.password, config.groupName)) {
+      statusBar()->showMessage(QString("Class started: %1 on port %2").arg(config.groupName).arg(config.port));
+    } else {
+      QMessageBox::warning(this, "Start Class", "Failed to start server");
+    }
   }
+}
+
+void MainWindow::onServerStateChanged() {
+  QString stateStr = m_classServer->getStateString();
+  statusBar()->showMessage(QString("Server: %1").arg(stateStr));
+}
+
+void MainWindow::onClientConnected(const QString &clientId) {
+  statusBar()->showMessage(QString("Client connected: %1").arg(clientId));
+}
+
+void MainWindow::onClientDisconnected(const QString &clientId) {
+  statusBar()->showMessage(QString("Client disconnected: %1").arg(clientId));
 }
 
 void MainWindow::onRemoteTriggered() {
   if (!m_remoteSettingsWidget) {
     m_remoteSettingsWidget = new RemoteSettingsDialog(this);
     m_remoteSettingsWidget->setPort(m_defaultPort);
+    connect(m_remoteSettingsWidget, &RemoteSettingsDialog::portChanged, this, [this](int port) {
+      m_defaultPort = port;
+      QSettings settings("ClassLAN", "Teacher");
+      settings.setValue("defaultPort", port);
+    });
     activateOrAddSubWindow(m_remoteSettingsWidget, "Remote Settings");
     connect(m_remoteSettingsWidget, &QObject::destroyed, this, [this]() { m_remoteSettingsWidget = nullptr; });
     return;
@@ -206,6 +248,29 @@ void MainWindow::updateWindowMenu() {
 
   ui->menuWindow->addSeparator();
   ui->menuWindow->addAction(ui->actionWindowCloseAll);
+
+  // Show View menu only when StudentViewer is active
+  bool isViewerActive = false;
+  QMdiSubWindow *activeSubWindow = ui->mdiArea->activeSubWindow();
+  if (activeSubWindow && activeSubWindow->widget() == m_studentViewerWidget) {
+    isViewerActive = true;
+  }
+
+  // Check if View menu exists
+  bool menuExists = false;
+  QList<QAction *> menuActions = ui->menuBar->actions();
+  for (QAction *action : menuActions) {
+    if (action->menu() == m_viewMenu) {
+      menuExists = true;
+      break;
+    }
+  }
+
+  if (isViewerActive && !menuExists) {
+    ui->menuBar->insertMenu(ui->menuWindow->menuAction(), m_viewMenu);
+  } else if (!isViewerActive && menuExists) {
+    ui->menuBar->removeAction(m_viewMenu->menuAction());
+  }
 }
 
 void MainWindow::onServiceError(const QString &message) {
@@ -220,21 +285,6 @@ void MainWindow::activateOrAddSubWindow(QWidget *widget, const QString &title) {
       subWindow->show();
       ui->mdiArea->setActiveSubWindow(subWindow);
       widget->show();
-      
-      // If it's StudentViewer, ensure View menu is present
-      if (widget == m_studentViewerWidget) {
-        QList<QAction *> menuActions = ui->menuBar->actions();
-        bool menuExists = false;
-        for (QAction *action : menuActions) {
-          if (action->menu() == m_viewMenu) {
-            menuExists = true;
-            break;
-          }
-        }
-        if (!menuExists) {
-          ui->menuBar->insertMenu(ui->menuWindow->menuAction(), m_viewMenu);
-        }
-      }
       return;
     }
   }

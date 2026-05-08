@@ -1,18 +1,20 @@
 #include "widget/main_window/main_window.h"
 #include "ui_main_window.h"
 #include "widget/settings/settings_widget.h"
-#include "widget/connect/connect_dialog.h"
+#include "widget/connect/connect_widget.h"
+#include "widget/connect/sign_in_widget.h"
+#include "client/class_client.h"
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_unique<Ui::MainWindow>()) {
   ui->setupUi(this);
 
   connect(ui->actionConnect, &QAction::triggered, this, &MainWindow::onConnectTriggered);
-  
+
   QAction *actionSettings = findChild<QAction*>("actionSettings");
   if (actionSettings) {
     connect(actionSettings, &QAction::triggered, this, &MainWindow::onSettingsTriggered);
   }
-  
+
   connect(ui->actionExit, &QAction::triggered, this, &MainWindow::onExitTriggered);
   connect(ui->actionWindowCascade, &QAction::triggered, this, &MainWindow::onWindowCascade);
   connect(ui->actionWindowTile, &QAction::triggered, this, &MainWindow::onWindowTile);
@@ -25,8 +27,31 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
 MainWindow::~MainWindow() = default;
 
 void MainWindow::onConnectTriggered() {
-  ConnectDialog dialog(this);
-  dialog.exec();
+  if (m_isConnected) {
+    // Already connected, show sign in widget
+    if (!m_signInWidget) {
+      m_signInWidget = new SignInWidget(m_client.get(), "", this);
+      activateOrAddSubWindow(m_signInWidget, "Sign In");
+      connect(m_signInWidget, &SignInWidget::signedIn, this, &MainWindow::onSignedIn);
+      connect(m_signInWidget, &SignInWidget::signInFailed, this, &MainWindow::onSignInFailed);
+      connect(m_signInWidget, &SignInWidget::disconnected, this, &MainWindow::onDisconnected);
+      connect(m_signInWidget, &QObject::destroyed, this, [this]() { m_signInWidget = nullptr; });
+    }
+    return;
+  }
+
+  // Not connected, show connect widget
+  if (!m_connectWidget) {
+    m_client = std::make_unique<student::ClassClient>(this);
+    m_connectWidget = new ConnectWidget(m_client.get(), this);
+    activateOrAddSubWindow(m_connectWidget, "Connect");
+    connect(m_connectWidget, &ConnectWidget::connected, this, &MainWindow::onConnected);
+    connect(m_connectWidget, &ConnectWidget::connectionFailed, this, &MainWindow::onConnectionFailed);
+    connect(m_connectWidget, &QObject::destroyed, this, [this]() { m_connectWidget = nullptr; });
+    return;
+  }
+
+  activateOrAddSubWindow(m_connectWidget, "Connect");
 }
 
 void MainWindow::onSettingsTriggered() {
@@ -103,4 +128,64 @@ void MainWindow::activateOrAddSubWindow(QWidget *widget, const QString &title) {
   subWindow->resize(640, 480);
   widget->show();
   ui->mdiArea->setActiveSubWindow(subWindow);
+}
+
+void MainWindow::closeSubWindowForWidget(QWidget *widget) {
+  if (!widget) return;
+  for (QMdiSubWindow *subWindow : ui->mdiArea->subWindowList()) {
+    if (subWindow->widget() == widget) {
+      subWindow->close();
+      subWindow->deleteLater();
+      return;
+    }
+  }
+}
+
+void MainWindow::closeConnectWidgets() {
+  if (m_connectWidget) {
+    closeSubWindowForWidget(m_connectWidget);
+    m_connectWidget = nullptr;
+  }
+  if (m_signInWidget) {
+    closeSubWindowForWidget(m_signInWidget);
+    m_signInWidget = nullptr;
+  }
+}
+
+void MainWindow::onConnected(const QString &sessionToken) {
+  // Close connect widget and open sign in widget
+  if (m_connectWidget) {
+    closeSubWindowForWidget(m_connectWidget);
+    m_connectWidget = nullptr;
+  }
+
+  m_signInWidget = new SignInWidget(m_client.get(), sessionToken, this);
+  activateOrAddSubWindow(m_signInWidget, "Sign In");
+  connect(m_signInWidget, &SignInWidget::signedIn, this, &MainWindow::onSignedIn);
+  connect(m_signInWidget, &SignInWidget::signInFailed, this, &MainWindow::onSignInFailed);
+  connect(m_signInWidget, &SignInWidget::disconnected, this, &MainWindow::onDisconnected);
+  connect(m_signInWidget, &QObject::destroyed, this, [this]() { m_signInWidget = nullptr; });
+}
+
+void MainWindow::onConnectionFailed(const QString &reason) {
+  // Keep connect widget open for retry
+  m_client.reset();
+}
+
+void MainWindow::onSignedIn(const QString &clientId, const QString &className) {
+  m_isConnected = true;
+  if (m_signInWidget) {
+    m_signInWidget->close();
+    m_signInWidget = nullptr;
+  }
+}
+
+void MainWindow::onSignInFailed(const QString &reason) {
+  // Keep sign in widget open for retry
+}
+
+void MainWindow::onDisconnected() {
+  m_isConnected = false;
+  m_client.reset();
+  closeConnectWidgets();
 }

@@ -17,6 +17,8 @@ void RemoteSettingsDialog::setPort(int port) {
 }
 
 void RemoteSettingsDialog::on_btnOk_clicked() {
+  emit portChanged(port());
+  
   if (parentWidget()) {
     parentWidget()->close();
   } else {

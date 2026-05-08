@@ -15,39 +15,39 @@ qt_standard_project_setup()
 set(TEACHER_SOURCES
     src/main.cpp
     inc/main.h
-    src/service/student_mgmt_service.cpp
-    inc/service/student_mgmt_service.h
     src/server/class_server.cpp
     inc/server/class_server.h
-    src/widget/main_window/main_window.cpp
+    inc/service/student_mgmt_service.h
+    src/service/student_mgmt_service.cpp
     inc/widget/main_window/main_window.h
+    src/widget/main_window/main_window.cpp
     src/widget/main_window/main_window.ui
-    src/widget/class_mgr/class_mgr.cpp
     inc/widget/class_mgr/class_mgr.h
+    src/widget/class_mgr/class_mgr.cpp
     src/widget/class_mgr/class_mgr.ui
-    src/widget/class_mgr/add_group_dialog.cpp
-    inc/widget/class_mgr/add_group_dialog.h
-    src/widget/class_mgr/add_group_dialog.ui
-    src/widget/class_mgr/add_class_dialog.cpp
     inc/widget/class_mgr/add_class_dialog.h
+    src/widget/class_mgr/add_class_dialog.cpp
     src/widget/class_mgr/add_class_dialog.ui
-    src/widget/class_mgr/add_student_dialog.cpp
+    inc/widget/class_mgr/add_group_dialog.h
+    src/widget/class_mgr/add_group_dialog.cpp
+    src/widget/class_mgr/add_group_dialog.ui
     inc/widget/class_mgr/add_student_dialog.h
+    src/widget/class_mgr/add_student_dialog.cpp
     src/widget/class_mgr/add_student_dialog.ui
-    src/widget/path_editor/class_path_editor.cpp
     inc/widget/path_editor/class_path_editor.h
+    src/widget/path_editor/class_path_editor.cpp
     src/widget/path_editor/class_path_editor.ui
-    src/widget/settings/remote_settings_dialog.cpp
     inc/widget/settings/remote_settings_dialog.h
+    src/widget/settings/remote_settings_dialog.cpp
     src/widget/settings/remote_settings_dialog.ui
-    src/widget/settings/start_class_dialog.cpp
     inc/widget/settings/start_class_dialog.h
+    src/widget/settings/start_class_dialog.cpp
     src/widget/settings/start_class_dialog.ui
-    src/widget/student_card/student_card.cpp
     inc/widget/student_card/student_card.h
+    src/widget/student_card/student_card.cpp
     src/widget/student_card/student_card.ui
-    src/widget/student_viewer/student_viewer.cpp
     inc/widget/student_viewer/student_viewer.h
+    src/widget/student_viewer/student_viewer.cpp
     src/widget/student_viewer/student_viewer.ui
 )
 
@@ -56,12 +56,20 @@ qt_add_executable(ClassLANTeacher WIN32 ${TEACHER_SOURCES})
 target_include_directories(ClassLANTeacher PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/inc
-    ${CMAKE_CURRENT_SOURCE_DIR}/inc/service
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/server
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/service
+    ${CMAKE_CURRENT_SOURCE_DIR}/inc/service
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/widget/main_window
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/main_window
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/widget/class_mgr
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/class_mgr
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/widget/path_editor
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/path_editor
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/widget/settings
+    ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/settings
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/widget/student_card
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/student_card
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/widget/student_viewer
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/student_viewer
 )
 

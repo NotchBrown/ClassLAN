@@ -4,11 +4,9 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QDateTime>
-#include <QFile>
-#include <QDir>
-#include <QProcess>
-#include <QSslCertificate>
-#include <QSslKey>
+#include <QUuid>
+#include <QRegularExpression>
+#include <QDebug>
 
 ClassServer::ClassServer(QObject *parent) : QObject(parent) {
   connect(&m_server, &QTcpServer::newConnection, this, &ClassServer::onNewConnection);
@@ -29,13 +27,8 @@ bool ClassServer::startServer(int port, const QString &password, const QString &
   m_state = ServerState::SS1_STARTING;
   emit stateChanged(m_state);
 
-  if (!loadSslCertificate()) {
-    m_state = ServerState::SS5_ERROR;
-    emit stateChanged(m_state);
-    return false;
-  }
-
   if (!m_server.listen(QHostAddress::Any, port)) {
+    qWarning() << "Failed to listen on port" << port << ":" << m_server.errorString();
     m_state = ServerState::SS5_ERROR;
     emit stateChanged(m_state);
     return false;
@@ -45,6 +38,7 @@ bool ClassServer::startServer(int port, const QString &password, const QString &
   emit stateChanged(m_state);
   m_heartbeatTimer.start(kHeartbeatInterval);
 
+  TEACHER_DEBUG << "Server started on port" << port << "for group" << groupName;
   return true;
 }
 
@@ -53,16 +47,19 @@ void ClassServer::stopServer() {
   
   for (auto &client : m_clients) {
     if (client.socket) {
-      sendResponse(client.socket, "DISCONNECT", {});
+      sendResponse(client.socket, "DISCONNECT", {{"reason", "Server stopped"}});
       client.socket->close();
       client.socket->deleteLater();
     }
   }
   m_clients.clear();
+  m_sessionTokens.clear();
+  m_readBuffers.clear();
   
   m_server.close();
   m_state = ServerState::SS0_STOPPED;
   emit stateChanged(m_state);
+  TEACHER_DEBUG << "Server stopped";
 }
 
 ClassServer::ServerState ClassServer::getState() const {
@@ -81,97 +78,50 @@ QString ClassServer::getStateString() const {
   }
 }
 
-bool ClassServer::loadSslCertificate() {
-  QString certPath = QCoreApplication::applicationDirPath() + "/cert.pem";
-  QString keyPath = QCoreApplication::applicationDirPath() + "/key.pem";
-  
-  QFile certFile(certPath);
-  QFile keyFile(keyPath);
-  
-  if (certFile.open(QIODevice::ReadOnly) && keyFile.open(QIODevice::ReadOnly)) {
-    m_certificate = QSslCertificate(&certFile, QSsl::Pem);
-    m_privateKey = QSslKey(&keyFile, QSsl::Rsa, QSsl::Pem);
-    certFile.close();
-    keyFile.close();
-    
-    if (!m_certificate.isNull() && !m_privateKey.isNull()) {
-      return true;
-    }
-  }
-  
-  return generateSelfSignedCertificate();
-}
-
-bool ClassServer::generateSelfSignedCertificate() {
-  QString certPath = QCoreApplication::applicationDirPath() + "/cert.pem";
-  QString keyPath = QCoreApplication::applicationDirPath() + "/key.pem";
-  
-  QString cmd = QString("openssl req -x509 -newkey rsa:2048 -nodes -keyout \"%1\" -out \"%2\" -days 365 -subj \"/CN=ClassLAN-Server\"").arg(keyPath, certPath);
-  
-  QProcess process;
-  process.start(cmd);
-  if (!process.waitForFinished(5000)) {
-    return false;
-  }
-  
-  QFile certFile(certPath);
-  QFile keyFile(keyPath);
-  
-  if (!certFile.open(QIODevice::ReadOnly) || !keyFile.open(QIODevice::ReadOnly)) {
-    return false;
-  }
-  
-  m_certificate = QSslCertificate(&certFile, QSsl::Pem);
-  m_privateKey = QSslKey(&keyFile, QSsl::Rsa, QSsl::Pem);
-  
-  certFile.close();
-  keyFile.close();
-  
-  return !m_certificate.isNull() && !m_privateKey.isNull();
-}
-
 void ClassServer::onNewConnection() {
   QTcpSocket *socket = m_server.nextPendingConnection();
   if (!socket) return;
 
-  auto *sslSocket = new QSslSocket(this);
-  sslSocket->setSocketDescriptor(socket->socketDescriptor());
-  socket->setParent(nullptr);
-  
-  sslSocket->setLocalCertificate(m_certificate);
-  sslSocket->setPrivateKey(m_privateKey);
-  sslSocket->startServerEncryption();
-
-  connect(sslSocket, &QSslSocket::sslErrors, this, &ClassServer::onSslErrors);
-  connect(sslSocket, &QSslSocket::readyRead, this, &ClassServer::onReadyRead);
-  connect(sslSocket, &QSslSocket::disconnected, this, &ClassServer::onDisconnected);
+  connect(socket, &QTcpSocket::readyRead, this, &ClassServer::onReadyRead);
+  connect(socket, &QTcpSocket::disconnected, this, &ClassServer::onDisconnected);
 
   ClientInfo info;
-  info.socket = sslSocket;
+  info.socket = socket;
   info.authenticated = false;
+  info.signedIn = false;
   info.lastHeartbeat = QDateTime::currentMSecsSinceEpoch();
-  m_clients[sslSocket] = info;
-}
-
-void ClassServer::onSslErrors(const QList<QSslError> &errors) {
-  QSslSocket *socket = qobject_cast<QSslSocket*>(sender());
-  if (socket) {
-    socket->ignoreSslErrors();
-  }
+  m_clients[socket] = info;
+  
+  m_readBuffers[socket].clear();
+  TEACHER_DEBUG << "New client connected";
 }
 
 void ClassServer::onReadyRead() {
-  QSslSocket *socket = qobject_cast<QSslSocket*>(sender());
+  QTcpSocket *socket = qobject_cast<QTcpSocket*>(sender());
   if (!socket || !m_clients.contains(socket)) {
     return;
   }
 
-  QByteArray data = socket->readAll();
-  processMessage(socket, data);
+  m_readBuffers[socket].append(socket->readAll());
+
+  QByteArray &buffer = m_readBuffers[socket];
+  while (true) {
+    int newlineIndex = buffer.indexOf('\n');
+    if (newlineIndex < 0) {
+      break;
+    }
+
+    QByteArray frame = buffer.left(newlineIndex).trimmed();
+    buffer.remove(0, newlineIndex + 1);
+
+    if (!frame.isEmpty()) {
+      processMessage(socket, frame);
+    }
+  }
 }
 
 void ClassServer::onDisconnected() {
-  QSslSocket *socket = qobject_cast<QSslSocket*>(sender());
+  QTcpSocket *socket = qobject_cast<QTcpSocket*>(sender());
   if (!socket || !m_clients.contains(socket)) {
     return;
   }
@@ -179,23 +129,29 @@ void ClassServer::onDisconnected() {
   ClientInfo info = m_clients[socket];
   QString clientId = info.clientId;
   
-  if (info.authenticated) {
+  if (info.signedIn) {
     emit clientDisconnected(clientId);
   }
   
+  if (!info.sessionToken.isEmpty()) {
+    m_sessionTokens.remove(info.sessionToken);
+  }
+  
   m_clients.remove(socket);
+  m_readBuffers.remove(socket);
   socket->deleteLater();
+  TEACHER_DEBUG << "Client disconnected";
 }
 
 void ClassServer::onHeartbeatTimer() {
   qint64 now = QDateTime::currentMSecsSinceEpoch();
   
-  QList<QSslSocket*> toRemove;
+  QList<QTcpSocket*> toRemove;
   
   for (auto it = m_clients.begin(); it != m_clients.end(); ++it) {
     ClientInfo &info = it.value();
     
-    if (!info.authenticated) {
+    if (!info.authenticated && !info.signedIn) {
       if (now - info.lastHeartbeat > 10000) {
         toRemove.append(it.key());
       }
@@ -208,15 +164,19 @@ void ClassServer::onHeartbeatTimer() {
     }
   }
   
-  for (QSslSocket *socket : toRemove) {
+  for (QTcpSocket *socket : toRemove) {
     if (m_clients.contains(socket)) {
+      if (!m_clients[socket].sessionToken.isEmpty()) {
+        m_sessionTokens.remove(m_clients[socket].sessionToken);
+      }
       m_clients[socket].socket->close();
       m_clients.remove(socket);
+      m_readBuffers.remove(socket);
     }
   }
 }
 
-void ClassServer::processMessage(QSslSocket *socket, const QByteArray &data) {
+void ClassServer::processMessage(QTcpSocket *socket, const QByteArray &data) {
   if (!m_clients.contains(socket)) {
     return;
   }
@@ -225,6 +185,7 @@ void ClassServer::processMessage(QSslSocket *socket, const QByteArray &data) {
   QJsonDocument doc = QJsonDocument::fromJson(data, &parseError);
   
   if (parseError.error != QJsonParseError::NoError) {
+    qWarning() << "Invalid JSON:" << parseError.errorString();
     sendResponse(socket, "ERROR", {{"reason", "Invalid JSON"}});
     return;
   }
@@ -236,16 +197,26 @@ void ClassServer::processMessage(QSslSocket *socket, const QByteArray &data) {
 
   QJsonObject obj = doc.object();
   QString type = obj["type"].toString();
+  QJsonObject dataObj = obj["data"].toObject();
+  
+  TEACHER_DEBUG << "Received message type:" << type;
   
   if (type == "AUTH_REQUEST") {
-    authenticateClient(socket, obj);
+    handleAuthRequest(socket, dataObj);
+  } else if (type == "SIGN_IN_REQUEST") {
+    handleSignInRequest(socket, dataObj);
   } else if (type == "HEARTBEAT") {
     ClientInfo &info = m_clients[socket];
     info.lastHeartbeat = QDateTime::currentMSecsSinceEpoch();
     sendResponse(socket, "HEARTBEAT", {});
   } else if (type == "DISCONNECT") {
     ClientInfo info = m_clients[socket];
-    emit clientDisconnected(info.clientId);
+    if (info.signedIn) {
+      emit clientDisconnected(info.clientId);
+    }
+    if (!info.sessionToken.isEmpty()) {
+      m_sessionTokens.remove(info.sessionToken);
+    }
     m_clients.remove(socket);
     socket->close();
   } else {
@@ -253,7 +224,150 @@ void ClassServer::processMessage(QSslSocket *socket, const QByteArray &data) {
   }
 }
 
-void ClassServer::sendResponse(QSslSocket *socket, const QString &type, const QJsonObject &data) {
+void ClassServer::handleAuthRequest(QTcpSocket *socket, const QJsonObject &authData) {
+  QString password = authData["password"].toString();
+
+  ClientInfo &info = m_clients[socket];
+  info.lastHeartbeat = QDateTime::currentMSecsSinceEpoch();
+
+  if (password != m_password) {
+    qWarning() << "Authentication failed: invalid password";
+    sendResponse(socket, "AUTH_RESPONSE", {{"success", false}, {"reason", "Invalid password"}});
+    return;
+  }
+
+  QString sessionToken = QUuid::createUuid().toString().remove("{").remove("}").remove("-");
+  info.sessionToken = sessionToken;
+  info.authenticated = true;
+  m_sessionTokens[sessionToken] = socket;
+
+  TEACHER_DEBUG << "Authentication successful, session token:" << sessionToken;
+  sendResponse(socket, "AUTH_RESPONSE", {{"success", true}, {"sessionToken", sessionToken}, {"reason", "Password verified"}});
+}
+
+void ClassServer::handleSignInRequest(QTcpSocket *socket, const QJsonObject &signInData) {
+  QString sessionToken = signInData["sessionToken"].toString();
+  QString classCode = signInData["classCode"].toString();
+  QString studentId = signInData["studentId"].toString();
+  QString studentName = signInData["studentName"].toString();
+  QString password = signInData["password"].toString();
+
+  ClientInfo &info = m_clients[socket];
+  info.lastHeartbeat = QDateTime::currentMSecsSinceEpoch();
+
+  // Log incoming sign-in payload for debugging class matching issues
+  TEACHER_DEBUG << "SignIn request data:" << QJsonDocument(signInData).toJson(QJsonDocument::Compact);
+
+  if (!info.authenticated) {
+    qWarning() << "Sign in failed: client not authenticated";
+    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Not authenticated"}});
+    return;
+  }
+
+  if (!m_sessionTokens.contains(sessionToken) || m_sessionTokens[sessionToken] != socket) {
+    qWarning() << "Sign in failed: invalid session token";
+    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Invalid session token"}});
+    return;
+  }
+
+  QString error;
+  StudentMgmtService service;
+  
+  QStringList classes = service.classNames(m_groupName, &error);
+  TEACHER_DEBUG << "Available classes for group" << m_groupName << ":" << classes;
+  if (!error.isEmpty()) {
+    qWarning() << "Server error getting class names:" << error;
+    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Server error"}});
+    return;
+  }
+
+  bool classFound = false;
+  QString className;
+
+  // Prefer explicit grade/class fields if provided by client
+  QString grade = signInData["grade"].toString();
+  QString cls = signInData["class"].toString();
+
+  if (!grade.isEmpty() && !cls.isEmpty()) {
+    const QString candidate1 = cls;
+    const QString candidate2 = grade + cls;
+    const QString candidate3 = QString("%1-%2").arg(grade, cls);
+    for (const QString &c : classes) {
+      if (c == candidate1 || c == candidate2 || c == candidate3) {
+        classFound = true;
+        className = c;
+        TEACHER_DEBUG << "Matched class by grade/class exactly:" << className;
+        break;
+      }
+    }
+  } else {
+    // Backward-compatible behavior: match by classCode prefix
+    for (const QString &c : classes) {
+      if (c.startsWith(classCode)) {
+        classFound = true;
+        className = c;
+        break;
+      }
+    }
+  }
+
+  if (!classFound) {
+    qWarning() << "Sign in failed: class not found for code" << classCode;
+    TEACHER_DEBUG << "Class not found. Requested code:" << classCode << "Available classes:" << classes.join(",");
+    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Class not found"}});
+    return;
+  }
+
+  QList<teacher::StudentRecord> students = service.students(m_groupName, className, &error);
+  if (!error.isEmpty()) {
+    qWarning() << "Server error getting students:" << error;
+    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Server error"}});
+    return;
+  }
+
+  bool studentFound = false;
+  bool passwordMatch = false;
+  for (const teacher::StudentRecord &student : students) {
+    if (student.studentId == studentId && student.name == studentName) {
+      studentFound = true;
+      passwordMatch = (student.password == password);
+      break;
+    }
+  }
+
+  if (!studentFound) {
+    qWarning() << "Sign in failed: student not found" << studentId << studentName;
+    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Student not found in class"}});
+    return;
+  }
+
+  if (!passwordMatch) {
+    qWarning() << "Sign in failed: password mismatch for" << studentId;
+    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Incorrect password"}});
+    return;
+  }
+
+  info.clientId = studentId + ":" + studentName;
+  info.studentId = studentId;
+  info.studentName = studentName;
+  info.classCode = classCode;
+  info.signedIn = true;
+  info.lastHeartbeat = QDateTime::currentMSecsSinceEpoch();
+
+  m_state = ServerState::SS4_CONNECTED;
+  emit stateChanged(m_state);
+  emit clientConnected(info.clientId);
+
+  TEACHER_DEBUG << "Sign in successful for" << studentName << "(" << studentId << ")";
+  sendResponse(socket, "SIGN_IN_RESPONSE", {
+    {"success", true}, 
+    {"clientId", info.clientId}, 
+    {"className", className},
+    {"reason", "Sign in successful"}
+  });
+}
+
+void ClassServer::sendResponse(QTcpSocket *socket, const QString &type, const QJsonObject &data) {
   if (!socket || !socket->isOpen()) {
     return;
   }
@@ -264,68 +378,8 @@ void ClassServer::sendResponse(QSslSocket *socket, const QString &type, const QJ
   response["data"] = data;
 
   QJsonDocument doc(response);
-  socket->write(doc.toJson(QJsonDocument::Compact));
+  QByteArray payload = doc.toJson(QJsonDocument::Compact);
+  payload.append('\n');
+  socket->write(payload);
   socket->flush();
-}
-
-void ClassServer::authenticateClient(QSslSocket *socket, const QJsonObject &authData) {
-  QString password = authData["password"].toString();
-  QString studentId = authData["studentId"].toString();
-  QString studentName = authData["studentName"].toString();
-  QString classCode = authData["classCode"].toString();
-
-  m_state = ServerState::SS3_AUTHENTICATING;
-  emit stateChanged(m_state);
-
-  if (password != m_password) {
-    sendResponse(socket, "AUTH_RESPONSE", {{"success", false}, {"reason", "Invalid password"}});
-    emit authenticationFailed(studentId + ":" + studentName, "Invalid password");
-    return;
-  }
-
-  QString error;
-  StudentMgmtService service;
-  
-  QStringList classes = service.classNames(m_groupName, &error);
-  if (!error.isEmpty()) {
-    sendResponse(socket, "AUTH_RESPONSE", {{"success", false}, {"reason", "Server error"}});
-    emit authenticationFailed(studentId + ":" + studentName, "Server error");
-    return;
-  }
-
-  bool found = false;
-  for (const QString &className : classes) {
-    if (className.startsWith(classCode)) {
-      QList<teacher::StudentRecord> students = service.students(m_groupName, className, &error);
-      if (error.isEmpty()) {
-        for (const teacher::StudentRecord &student : students) {
-          if (student.studentId == studentId && student.name == studentName) {
-            found = true;
-            break;
-          }
-        }
-      }
-      if (found) break;
-    }
-  }
-
-  if (!found) {
-    sendResponse(socket, "AUTH_RESPONSE", {{"success", false}, {"reason", "Student not found in class"}});
-    emit authenticationFailed(studentId + ":" + studentName, "Student not found");
-    return;
-  }
-
-  ClientInfo &info = m_clients[socket];
-  info.clientId = studentId + ":" + studentName;
-  info.studentId = studentId;
-  info.studentName = studentName;
-  info.classCode = classCode;
-  info.authenticated = true;
-  info.lastHeartbeat = QDateTime::currentMSecsSinceEpoch();
-
-  m_state = ServerState::SS4_CONNECTED;
-  emit stateChanged(m_state);
-  emit clientConnected(info.clientId);
-
-  sendResponse(socket, "AUTH_RESPONSE", {{"success", true}, {"clientId", info.clientId}});
 }

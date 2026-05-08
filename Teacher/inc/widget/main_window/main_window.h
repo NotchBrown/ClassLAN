@@ -14,6 +14,7 @@ class ClassPathEditorWidget;
 class RemoteSettingsDialog;
 class StudentViewer;
 class StartClassDialog;
+class ClassServer;
 
 class MainWindow final : public QMainWindow {
   Q_OBJECT
@@ -36,6 +37,9 @@ private slots:
   void onWindowCloseAll();
   void onServiceError(const QString &message);
   void updateWindowMenu();
+  void onServerStateChanged();
+  void onClientConnected(const QString &clientId);
+  void onClientDisconnected(const QString &clientId);
 
 private:
   void activateOrAddSubWindow(QWidget *widget, const QString &title);
@@ -43,6 +47,7 @@ private:
 
   std::unique_ptr<Ui::MainWindow> ui;
   StudentMgmtService m_studentService;
+  ClassServer *m_classServer = nullptr;
   ClassMgrWidget *m_classMgrWidget = nullptr;
   ClassPathEditorWidget *m_pathEditorWidget = nullptr;
   RemoteSettingsDialog *m_remoteSettingsWidget = nullptr;

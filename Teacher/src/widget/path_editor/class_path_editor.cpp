@@ -10,9 +10,7 @@ ClassPathEditorWidget::ClassPathEditorWidget(StudentMgmtService *studentService,
   m_model = new QStandardItemModel(this);
   m_model->setHorizontalHeaderLabels({"SQLite Path", "Active"});
   ui->tableDBPath->setModel(m_model);
-  ui->tableDBPath->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
-  ui->tableDBPath->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Fixed);
-  ui->tableDBPath->setColumnWidth(1, 80);
+  ui->tableDBPath->horizontalHeader()->setStretchLastSection(true);
   ui->tableDBPath->verticalHeader()->setVisible(false);
 
   connect(ui->btnAddPath, &QPushButton::clicked, this, &ClassPathEditorWidget::onAddPathClicked);
@@ -86,21 +84,11 @@ void ClassPathEditorWidget::onApplyClicked() {
 
 void ClassPathEditorWidget::onOkClicked() {
   if (applyChanges()) {
-    if (parentWidget()) {
-      parentWidget()->close();
-    } else {
-      close();
-    }
-  }
-}
-
-void ClassPathEditorWidget::onExitClicked() {
-  if (parentWidget()) {
-    parentWidget()->close();
-  } else {
     close();
   }
 }
+
+void ClassPathEditorWidget::onExitClicked() { close(); }
 
 bool ClassPathEditorWidget::applyChanges() {
   QStringList paths;

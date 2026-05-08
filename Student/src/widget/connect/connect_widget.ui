@@ -1,60 +1,44 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
- <class>ConnectDialog</class>
- <widget class="QDialog" name="ConnectDialog">
+ <class>ConnectWidget</class>
+ <widget class="QWidget" name="ConnectWidget">
   <property name="geometry">
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>450</width>
-    <height>350</height>
+    <width>300</width>
+    <height>212</height>
    </rect>
   </property>
   <property name="windowTitle">
-   <string>Connect to Class</string>
+   <string>Connect to Server</string>
   </property>
   <layout class="QVBoxLayout" name="verticalLayout">
    <property name="spacing">
-    <number>10</number>
+    <number>3</number>
    </property>
    <property name="leftMargin">
-    <number>15</number>
+    <number>2</number>
    </property>
    <property name="topMargin">
-    <number>15</number>
+    <number>2</number>
    </property>
    <property name="rightMargin">
-    <number>15</number>
+    <number>2</number>
    </property>
    <property name="bottomMargin">
-    <number>15</number>
+    <number>3</number>
    </property>
    <item>
-    <widget class="QGroupBox" name="identityGroup">
+    <widget class="QGroupBox" name="connectionGroup">
      <property name="title">
-      <string>Select Identity</string>
-     </property>
-     <layout class="QVBoxLayout" name="identityLayout">
-      <property name="spacing">
-       <number>5</number>
-      </property>
-      <item>
-       <widget class="QListWidget" name="identityList">
-        <property name="selectionMode">
-         <enum>QAbstractItemView::SingleSelection</enum>
-        </property>
-       </widget>
-      </item>
-     </layout>
-    </widget>
-   </item>
-   <item>
-    <widget class="QGroupBox" name="serverGroup">
-     <property name="title">
-      <string>Server Settings</string>
+      <string>Server Connection</string>
      </property>
      <layout class="QFormLayout" name="formLayout">
-      <property name="spacing">
+      <property name="horizontalSpacing">
+       <number>10</number>
+      </property>
+      <property name="verticalSpacing">
        <number>10</number>
       </property>
       <item row="0" column="0">
@@ -66,8 +50,8 @@
       </item>
       <item row="0" column="1">
        <widget class="QLineEdit" name="ipLineEdit">
-        <property name="text">
-         <string>127.0.0.1</string>
+        <property name="placeholderText">
+         <string>192.168.1.100</string>
         </property>
        </widget>
       </item>
@@ -95,7 +79,10 @@
       <item row="2" column="1">
        <widget class="QLineEdit" name="passwordLineEdit">
         <property name="echoMode">
-         <enum>QLineEdit::Password</enum>
+         <enum>QLineEdit::EchoMode::Password</enum>
+        </property>
+        <property name="placeholderText">
+         <string>Enter class password</string>
         </property>
        </widget>
       </item>
@@ -103,8 +90,44 @@
     </widget>
    </item>
    <item>
-    <widget class="QWidget" name="buttonBox" native="true">
-     <layout class="QHBoxLayout" name="horizontalLayout">
+    <widget class="QLabel" name="statusLabel">
+     <property name="text">
+      <string>Status: Ready to connect</string>
+     </property>
+     <property name="alignment">
+      <set>Qt::AlignmentFlag::AlignCenter</set>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QProgressBar" name="progressBar">
+     <property name="maximum">
+      <number>0</number>
+     </property>
+     <property name="value">
+      <number>0</number>
+     </property>
+     <property name="textVisible">
+      <bool>false</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <spacer name="verticalSpacer">
+     <property name="orientation">
+      <enum>Qt::Orientation::Vertical</enum>
+     </property>
+     <property name="sizeHint" stdset="0">
+      <size>
+       <width>20</width>
+       <height>40</height>
+      </size>
+     </property>
+    </spacer>
+   </item>
+   <item>
+    <widget class="QWidget" name="buttonWidget" native="true">
+     <layout class="QHBoxLayout" name="buttonLayout">
       <property name="spacing">
        <number>10</number>
       </property>
@@ -123,7 +146,7 @@
       <item>
        <spacer name="horizontalSpacer">
         <property name="orientation">
-         <enum>Qt::Horizontal</enum>
+         <enum>Qt::Orientation::Horizontal</enum>
         </property>
         <property name="sizeHint" stdset="0">
          <size>
@@ -134,12 +157,9 @@
        </spacer>
       </item>
       <item>
-       <widget class="QPushButton" name="disconnectButton">
+       <widget class="QPushButton" name="connectButton">
         <property name="text">
-         <string>Disconnect</string>
-        </property>
-        <property name="enabled">
-         <bool>false</bool>
+         <string>Connect</string>
         </property>
        </widget>
       </item>
@@ -150,28 +170,11 @@
         </property>
        </widget>
       </item>
-      <item>
-       <widget class="QPushButton" name="connectButton">
-        <property name="text">
-         <string>Connect</string>
-        </property>
-        <property name="default">
-         <bool>true</bool>
-        </property>
-       </widget>
-      </item>
      </layout>
     </widget>
    </item>
   </layout>
  </widget>
  <resources/>
- <connections>
-  <connection>
-   <sender>cancelButton</sender>
-   <signal>clicked()</signal>
-   <receiver>ConnectDialog</receiver>
-   <slot>reject()</slot>
-  </connection>
- </connections>
+ <connections/>
 </ui>

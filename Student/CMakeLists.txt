@@ -21,9 +21,12 @@ set(STUDENT_SOURCES
     src/widget/settings/settings_widget.cpp
     inc/widget/settings/settings_widget.h
     src/widget/settings/settings_widget.ui
-    src/widget/connect/connect_dialog.cpp
-    inc/widget/connect/connect_dialog.h
-    src/widget/connect/connect_dialog.ui
+    src/widget/connect/connect_widget.cpp
+    inc/widget/connect/connect_widget.h
+    src/widget/connect/connect_widget.ui
+    src/widget/connect/sign_in_widget.cpp
+    inc/widget/connect/sign_in_widget.h
+    src/widget/connect/sign_in_widget.ui
     src/client/class_client.cpp
     inc/client/class_client.h
 )

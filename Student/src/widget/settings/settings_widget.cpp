@@ -23,6 +23,7 @@ SettingsWidget::SettingsWidget(QWidget *parent) :
   connect(ui->classLineEdit, &QLineEdit::textChanged, [this]() { m_modified = true; });
   connect(ui->idLineEdit, &QLineEdit::textChanged, [this]() { m_modified = true; });
   connect(ui->nameLineEdit, &QLineEdit::textChanged, [this]() { m_modified = true; });
+  connect(ui->passwordLineEdit, &QLineEdit::textChanged, [this]() { m_modified = true; });
 
   loadIdentities();
   updateButtons();
@@ -41,11 +42,13 @@ void SettingsWidget::loadIdentities() {
     QString cls = settings.value("class").toString();
     QString studentId = settings.value("studentId").toString();
     QString studentName = settings.value("studentName").toString();
+    QString password = settings.value("password").toString();
     
     if (!studentId.isEmpty() && !studentName.isEmpty()) {
       QString displayText = QString("[%1] %2").arg(studentId, studentName);
       auto *item = new QListWidgetItem(displayText);
-      item->setData(Qt::UserRole, QVariant::fromValue(student::StudentIdentity{grade + cls, studentId, studentName}));
+      student::StudentIdentity identity{grade + cls, studentId, studentName, password, grade, cls};
+      item->setData(Qt::UserRole, QVariant::fromValue(identity));
       ui->identityList->addItem(item);
     }
   }
@@ -81,6 +84,7 @@ void SettingsWidget::onIdentitySelected() {
       ui->classLineEdit->setText(identity.classCode.mid(4));
       ui->idLineEdit->setText(identity.studentId);
       ui->nameLineEdit->setText(identity.studentName);
+      ui->passwordLineEdit->setText(identity.password);
     }
   }
   
@@ -132,9 +136,10 @@ void SettingsWidget::onDeleteClicked() {
     QString cls = settings.value("class").toString();
     QString studentId = settings.value("studentId").toString();
     QString studentName = settings.value("studentName").toString();
+    QString password = settings.value("password").toString();
     
     if (i != m_currentIndex) {
-      identities.append({grade + cls, studentId, studentName});
+      identities.append({grade + cls, studentId, studentName, password});
     }
   }
   settings.endArray();
@@ -146,6 +151,7 @@ void SettingsWidget::onDeleteClicked() {
     settings.setValue("class", identities[i].classCode.mid(4));
     settings.setValue("studentId", identities[i].studentId);
     settings.setValue("studentName", identities[i].studentName);
+    settings.setValue("password", identities[i].password);
   }
   settings.endArray();
 
@@ -168,6 +174,7 @@ void SettingsWidget::saveCurrentIdentity() {
   QString cls = ui->classLineEdit->text();
   QString studentId = ui->idLineEdit->text();
   QString studentName = ui->nameLineEdit->text();
+  QString password = ui->passwordLineEdit->text();
 
   if (studentId.isEmpty() || studentName.isEmpty()) {
     QMessageBox::warning(this, "Warning", "ID and Name are required");
@@ -203,12 +210,14 @@ void SettingsWidget::saveCurrentIdentity() {
     settings.setValue("class", cls);
     settings.setValue("studentId", studentId);
     settings.setValue("studentName", studentName);
+    settings.setValue("password", password);
     settings.endArray();
 
     QListWidgetItem *item = ui->identityList->item(m_currentIndex);
     if (item) {
       item->setText(QString("[%1] %2").arg(studentId, studentName));
-      item->setData(Qt::UserRole, QVariant::fromValue(student::StudentIdentity{classCode, studentId, studentName}));
+      student::StudentIdentity identity{classCode, studentId, studentName, password, grade, cls};
+      item->setData(Qt::UserRole, QVariant::fromValue(identity));
     }
   } else {
     int count = settings.beginReadArray("Identities");
@@ -220,11 +229,13 @@ void SettingsWidget::saveCurrentIdentity() {
     settings.setValue("class", cls);
     settings.setValue("studentId", studentId);
     settings.setValue("studentName", studentName);
+    settings.setValue("password", password);
     settings.endArray();
 
     QString displayText = QString("[%1] %2").arg(studentId, studentName);
     auto *item = new QListWidgetItem(displayText);
-    item->setData(Qt::UserRole, QVariant::fromValue(student::StudentIdentity{classCode, studentId, studentName}));
+    student::StudentIdentity identity{classCode, studentId, studentName, password, grade, cls};
+    item->setData(Qt::UserRole, QVariant::fromValue(identity));
     ui->identityList->addItem(item);
     ui->identityList->setCurrentItem(item);
     m_currentIndex = count;
@@ -233,6 +244,7 @@ void SettingsWidget::saveCurrentIdentity() {
   settings.setValue("LastIdentity/classCode", classCode);
   settings.setValue("LastIdentity/studentId", studentId);
   settings.setValue("LastIdentity/studentName", studentName);
+  settings.setValue("LastIdentity/password", password);
 
   m_modified = false;
   updateButtons();
@@ -275,6 +287,7 @@ void SettingsWidget::clearFields() {
   ui->classLineEdit->clear();
   ui->idLineEdit->clear();
   ui->nameLineEdit->clear();
+  ui->passwordLineEdit->clear();
 }
 
 void SettingsWidget::updateButtons() {

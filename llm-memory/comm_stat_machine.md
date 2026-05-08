@@ -10,41 +10,44 @@
 
 | 状态 | 名称 | 描述 |
 |:---:|:-----|:-----|
-| TS0 | STOPPED | 服务器未启动 |
-| TS1 | STARTING | 服务器正在启动（加载SSL证书、绑定端口） |
-| TS2 | WAITING | 服务器已启动，等待客户端连接 |
-| TS3 | AUTHENTICATING | 正在验证客户端身份 |
-| TS4 | CONNECTED | 客户端已成功认证并建立连接 |
-| TS5 | ERROR | 发生错误 |
+| SS0 | STOPPED | 服务器未启动 |
+| SS1 | STARTING | 服务器正在启动（加载SSL证书、绑定端口） |
+| SS2 | WAITING | 服务器已启动，等待客户端连接 |
+| SS3 | AUTHENTICATING | 正在验证客户端身份 |
+| SS4 | CONNECTED | 客户端已成功认证并建立连接 |
+| SS5 | ERROR | 发生错误 |
 
 #### 教师端状态转换图
 
 ```
-TS0_STOPPED ──[startServer()]──> TS1_STARTING
+SS0_STOPPED ──[startServer()]──> SS1_STARTING
      ^                                 │
      │                        [SSL证书加载成功]
      │                        [端口绑定成功]
      │                                 │
      │                        [启动心跳定时器]
      │                                 ▼
-     │                        TS2_WAITING
+     │                        SS2_WAITING
      │                            │   │
      │                            │   [新连接到达]
      │                            │   ▼
-     │                            │   TS3_AUTHENTICATING
+     │                            │   SS3_AUTHENTICATING
      │                            │       │
-     │                            │   [认证成功]    [认证失败]
-     │                            │       │           │
-     │                            │       ▼           │
-     │                            │   TS4_CONNECTED───┘
+     │                            │   [密码验证成功]   [验证失败]
+     │                            │       │              │
+     │                            │       ▼              │
+     │                            │   等待SignIn         │
+     │                            │       │
+     │                            │   [SignIn成功]
+     │                            │       ▼
+     │                            │   SS4_CONNECTED───────┘
      │                            │       │
      │                            │   [心跳超时]   [客户端断开]
-     │                            │       │           │
-     │                            └───────┴───────────┘
+     │                            └───────┴───────────────┘
                                     │
                           [stopServer()]
                                     ▼
-                              TS0_STOPPED
+                              SS0_STOPPED
 ```
 
 ### 2.2 学生端状态机（Student Client State Machine）
@@ -54,9 +57,11 @@ TS0_STOPPED ──[startServer()]──> TS1_STARTING
 | CS0 | DISCONNECTED | 未连接状态 |
 | CS1 | CONNECTING | 正在连接到服务器 |
 | CS2 | SSL_HANDSHAKE | SSL握手阶段 |
-| CS3 | AUTHENTICATING | 正在进行身份验证 |
-| CS4 | CONNECTED | 已成功连接并认证 |
-| CS5 | ERROR | 连接或认证失败 |
+| CS3 | AUTHENTICATING | 正在进行密码认证 |
+| CS4 | AUTHENTICATED | 密码验证成功，等待SignIn |
+| CS5 | SIGNING_IN | 正在进行学生身份签到 |
+| CS6 | CONNECTED | 已成功连接并认证 |
+| CS7 | ERROR | 连接或认证失败 |
 
 #### 学生端状态转换图
 
@@ -76,7 +81,16 @@ CS0_DISCONNECTED ──[connectToServer()]──> CS1_CONNECTING
      │                              [AUTH_RESPONSE成功]   [AUTH_RESPONSE失败]
      │                                            │              │
      │                                            ▼              │
-     │                                   CS4_CONNECTED───────────┘
+     │                                   CS4_AUTHENTICATED────────┘
+     │                                            │
+     │                              [用户选择身份，调用signIn()]
+     │                                            ▼
+     │                                   CS5_SIGNING_IN
+     │                                            │
+     │                              [SIGN_IN_RESPONSE成功]   [SIGN_IN_RESPONSE失败]
+     │                                            │              │
+     │                                            ▼              │
+     │                                   CS6_CONNECTED───────────┘
      │                                            │
      │                                   [启动心跳定时器]
      │                                            │
@@ -103,8 +117,10 @@ CS0_DISCONNECTED ──[connectToServer()]──> CS1_CONNECTING
 
 | 消息类型 | 方向 | 描述 |
 |:--------|:----:|:-----|
-| AUTH_REQUEST | Client → Server | 客户端发送身份认证请求 |
-| AUTH_RESPONSE | Server → Client | 服务器返回认证结果 |
+| AUTH_REQUEST | Client → Server | 客户端发送密码认证请求 |
+| AUTH_RESPONSE | Server → Client | 服务器返回密码认证结果 |
+| SIGN_IN_REQUEST | Client → Server | 客户端发送学生身份签到请求 |
+| SIGN_IN_RESPONSE | Server → Client | 服务器返回签到结果 |
 | HEARTBEAT | Bidirectional | 心跳消息 |
 | DISCONNECT | Bidirectional | 主动断开连接 |
 | ERROR | Server → Client | 错误消息 |
@@ -118,10 +134,7 @@ CS0_DISCONNECTED ──[connectToServer()]──> CS1_CONNECTING
   "type": "AUTH_REQUEST",
   "timestamp": 1234567890,
   "data": {
-    "password": "string",
-    "studentId": "string",
-    "studentName": "string",
-    "classCode": "string"
+    "password": "string"
   }
 }
 ```
@@ -134,8 +147,38 @@ CS0_DISCONNECTED ──[connectToServer()]──> CS1_CONNECTING
   "timestamp": 1234567890,
   "data": {
     "success": true|false,
-    "reason": "string (仅失败时)",
-    "clientId": "string (仅成功时)"
+    "sessionToken": "string (成功时)",
+    "reason": "string (失败时)"
+  }
+}
+```
+
+#### SIGN_IN_REQUEST
+
+```json
+{
+  "type": "SIGN_IN_REQUEST",
+  "timestamp": 1234567890,
+  "data": {
+    "sessionToken": "string",
+    "classCode": "string",
+    "studentId": "string",
+    "studentName": "string"
+  }
+}
+```
+
+#### SIGN_IN_RESPONSE
+
+```json
+{
+  "type": "SIGN_IN_RESPONSE",
+  "timestamp": 1234567890,
+  "data": {
+    "success": true|false,
+    "clientId": "string (成功时)",
+    "className": "string (成功时)",
+    "reason": "string (失败时)"
   }
 }
 ```
@@ -163,32 +206,38 @@ CS0_DISCONNECTED ──[connectToServer()]──> CS1_CONNECTING
 ## 4. 身份验证流程
 
 ```
-学生端                              教师端
+学生端                               教师端
    │                                   │
-   │───(1) TCP连接请求────────────────>│
+   │───[1. TCP连接]───────────────────>│
    │                                   │
-   │<──(2) TCP连接建立─────────────────│
+   │<──[2. TCP连接建立]────────────────│
    │                                   │
-   │───(3) SSL握手────────────────────>│
+   │───[3. SSL握手]────────────────────>│
    │                                   │
-   │<──(4) SSL连接建立─────────────────│
+   │<──[4. SSL连接建立]─────────────────│
    │                                   │
-   │───(5) AUTH_REQUEST────────────────>│
-   │      (password, studentId,        │
-   │       studentName, classCode)      │
+   │───[5. AUTH_REQUEST]────────────────>│
+   │       (password)                  │
    │                                   │
-   │                    (6) 验证口令是否正确
+   │                    [6. 验证密码]  │
    │                                   │
-   │                    (7) 根据classCode查找班级
+   │<──[7. AUTH_RESPONSE]───────────────│
+   │       (success, sessionToken)    │
    │                                   │
-   │                    (8) 在班级中验证学生信息
+   │───[8. SIGN_IN_REQUEST]────────────>│
+   │       (sessionToken, classCode,  │
+   │        studentId, studentName)   │
    │                                   │
-   │<──(9) AUTH_RESPONSE───────────────│
-   │      (success, clientId)          │
+   │                    [9. 验证SessionToken]
+   │                    [10. 验证班级]
+   │                    [11. 验证学生信息]
    │                                   │
-   │───(10) HEARTBEAT─────────────────>│ (首次心跳)
+   │<──[12. SIGN_IN_RESPONSE]──────────│
+   │       (success, clientId)         │
    │                                   │
-   │<──(11) HEARTBEAT──────────────────│ (响应)
+   │───[13. HEARTBEAT]─────────────────>│ (首次心跳)
+   │                                   │
+   │<──[14. HEARTBEAT]─────────────────│ (响应)
    │                                   │
    │         ↓ 持续心跳周期 ↓          │
    │                                   │
@@ -196,15 +245,18 @@ CS0_DISCONNECTED ──[connectToServer()]──> CS1_CONNECTING
 
 ### 4.1 身份验证规则
 
-1. **口令验证**：学生端发送的口令必须与教师端启动时设置的口令完全匹配
-2. **班级验证**：根据学生端发送的 classCode（4+2格式）查找对应的班级
-3. **学生信息验证**：在对应班级中查找学生ID和姓名是否匹配
+1. **密码验证**：学生端发送的密码必须与教师端启动时设置的密码完全匹配
+2. **SessionToken验证**：SIGN_IN_REQUEST必须包含从AUTH_RESPONSE中获得的sessionToken
+3. **班级验证**：根据学生端发送的classCode查找对应的班级
+4. **学生信息验证**：在对应班级中查找学生ID和姓名是否匹配
 
 ### 4.2 验证失败原因
 
 | 原因 | 描述 |
 |:-----|:-----|
-| Invalid password | 口令不正确 |
+| Invalid password | 密码不正确 |
+| Invalid session token | SessionToken无效 |
+| Class not found | 班级未找到 |
 | Student not found in class | 学生信息在班级中未找到 |
 | Server error | 服务器内部错误 |
 
@@ -223,9 +275,9 @@ CS0_DISCONNECTED ──[connectToServer()]──> CS1_CONNECTING
 ```
 客户端                              服务器
    │                                   │
-   │───[每10秒] HEARTBEAT────────────>│
+   │───[每10秒] HEARTBEAT──────────────>│
    │                                   │
-   │<───HEARTBEAT响应─────────────────│
+   │<───HEARTBEAT响应───────────────────│
    │                                   │
    │                                   │
    │         [30秒无心跳]              │
@@ -238,26 +290,26 @@ CS0_DISCONNECTED ──[connectToServer()]──> CS1_CONNECTING
 ### 6.1 客户端主动断开
 
 ```
-学生端                              教师端
+学生端                               教师端
    │                                   │
-   │───DISCONNECT────────────────────>│
+   │───DISCONNECT─────────────────────>│
    │                                   │
-   │<──DISCONNECT─────────────────────│
+   │<──DISCONNECT──────────────────────│
    │                                   │
-   │───[关闭socket]───────────────────│
+   │───[关闭socket]────────────────────│
    │                                   │<──[从客户端列表移除]
 ```
 
 ### 6.2 服务器主动断开
 
 ```
-教师端                              学生端
+教师端                               学生端
    │                                   │
-   │───DISCONNECT────────────────────>│
+   │───DISCONNECT─────────────────────>│
    │                                   │
-   │<──DISCONNECT─────────────────────│
+   │<──DISCONNECT──────────────────────│
    │                                   │
-   │<──[关闭socket]───────────────────│
+   │<──[关闭socket]────────────────────│
    │                                   │───[触发disconnected信号]
 ```
 
@@ -298,6 +350,11 @@ enum class ServerState {
   SS5_ERROR
 };
 
+bool startServer(int port, const QString &password, const QString &groupName);
+void stopServer();
+ServerState getState() const;
+QString getStateString() const;
+
 // 信号
 void stateChanged(ServerState state);
 void clientConnected(const QString &clientId);
@@ -314,14 +371,25 @@ enum class ClientState {
   CS1_CONNECTING,
   CS2_SSL_HANDSHAKE,
   CS3_AUTHENTICATING,
-  CS4_CONNECTED,
-  CS5_ERROR
+  CS4_AUTHENTICATED,
+  CS5_SIGNING_IN,
+  CS6_CONNECTED,
+  CS7_ERROR
 };
 
+bool connectToServer(const QString &host, int port, const QString &password);
+bool signIn(const StudentIdentity &identity);
+void disconnect();
+ClientState getState() const;
+
 // 信号
-void stateChanged(ClientState state);
-void connectionEstablished(const QString &clientId);
+void stateChanged(int state);
+void connected(const QString &sessionToken);
 void connectionFailed(const QString &reason);
+void authSuccess(const QString &sessionToken);
+void authFailed(const QString &reason);
+void signInSuccess(const QString &clientId, const QString &className);
+void signInFailed(const QString &reason);
 void disconnected();
 void heartbeatTimeout();
 ```
@@ -347,7 +415,9 @@ struct ClientInfo {
   QString studentId;        // 学生学号
   QString studentName;      // 学生姓名
   QString classCode;        // 班级代码
+  QString sessionToken;     // 会话令牌
   qint64 lastHeartbeat;     // 最后心跳时间戳
-  bool authenticated;       // 是否已认证
+  bool authenticated;       // 是否已通过密码验证
+  bool signedIn;            // 是否已完成身份签到
 };
 ```

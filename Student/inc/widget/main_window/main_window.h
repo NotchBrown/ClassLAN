@@ -8,8 +8,13 @@ class MainWindow;
 }
 QT_END_NAMESPACE
 
+namespace student {
+class ClassClient;
+}
+
 class SettingsWidget;
-class ConnectDialog;
+class ConnectWidget;
+class SignInWidget;
 
 class MainWindow final : public QMainWindow {
   Q_OBJECT
@@ -27,11 +32,21 @@ private slots:
   void onWindowCloseAll();
   void updateWindowMenu();
 
+  void onConnected(const QString &sessionToken);
+  void onConnectionFailed(const QString &reason);
+  void onSignedIn(const QString &clientId, const QString &className);
+  void onSignInFailed(const QString &reason);
+  void onDisconnected();
+
 private:
   void activateOrAddSubWindow(QWidget *widget, const QString &title);
+  void closeConnectWidgets();
+  void closeSubWindowForWidget(QWidget *widget);
 
   std::unique_ptr<Ui::MainWindow> ui;
   SettingsWidget *m_settingsWidget = nullptr;
-  ConnectDialog *m_connectDialog = nullptr;
+  ConnectWidget *m_connectWidget = nullptr;
+  SignInWidget *m_signInWidget = nullptr;
+  std::unique_ptr<student::ClassClient> m_client;
   bool m_isConnected = false;
 };

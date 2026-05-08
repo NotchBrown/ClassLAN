@@ -11,6 +11,7 @@
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QItemSelectionModel>
+#include <QDebug>
 #include <QList>
 #include <QLineEdit>
 #include <QMdiArea>
@@ -25,6 +26,9 @@
 #include <QSet>
 #include <QStandardItemModel>
 #include <QStandardPaths>
+#include <QFile>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -48,6 +52,7 @@ namespace teacher {
 inline constexpr const char *kOrganizationName = "ClassLAN";
 inline constexpr const char *kTeacherAppName = "Teacher";
 inline constexpr const char *kPathConfigFileName = "StudentDB.ini";
+inline constexpr const char *kDebugLogFileName = "Teacher.log";
 
 inline QString appDataTeacherDirPath() {
   QString appData = qEnvironmentVariable("APPDATA");
@@ -66,6 +71,51 @@ inline QString appDataTeacherDirPath() {
 inline QString pathConfigIniFilePath() {
   return QDir(appDataTeacherDirPath()).filePath(kPathConfigFileName);
 }
+
+inline QString debugLogDirPath() {
+  QString appData = qEnvironmentVariable("APPDATA");
+  if (appData.isEmpty()) {
+    appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+  }
+
+  QDir dir(appData);
+  const QString relativePath = QStringLiteral("ClassLANDebug");
+  if (!dir.exists(relativePath)) {
+    dir.mkpath(relativePath);
+  }
+  return QDir::cleanPath(dir.filePath(relativePath));
+}
+
+inline QString debugLogFilePath() {
+  return QDir(debugLogDirPath()).filePath(kDebugLogFileName);
+}
+
+inline void debugMessageHandler(QtMsgType type, const QMessageLogContext &context, const QString &message) {
+  static QMutex mutex;
+  QMutexLocker locker(&mutex);
+
+  QFile file(debugLogFilePath());
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {
+    return;
+  }
+
+  QTextStream stream(&file);
+  const QString timeStamp = QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss.zzz");
+  const char *typeText = nullptr;
+  switch (type) {
+    case QtDebugMsg: typeText = "DEBUG"; break;
+    case QtInfoMsg: typeText = "INFO"; break;
+    case QtWarningMsg: typeText = "WARN"; break;
+    case QtCriticalMsg: typeText = "CRIT"; break;
+    case QtFatalMsg: typeText = "FATAL"; break;
+  }
+
+  stream << timeStamp << " [" << (typeText ? typeText : "UNK") << "] "
+         << context.category << " " << message << '\n';
+  stream.flush();
+}
+
+#define TEACHER_DEBUG qDebug().noquote().nospace()
 
 inline QStringList fixedClassNames() {
   return {

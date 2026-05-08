@@ -24,6 +24,7 @@ private slots:
 
 signals:
   void closed();
+  void portChanged(int port);
 
 private:
   std::unique_ptr<Ui::RemoteSettingsDialog> ui;
