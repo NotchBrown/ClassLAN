@@ -4,8 +4,10 @@
 #include "widget/class_mgr/class_mgr.h"
 #include "widget/path_editor/class_path_editor.h"
 #include "widget/settings/remote_settings_dialog.h"
+#include "widget/settings/class_settings_dialog.h"
 #include "widget/settings/start_class_dialog.h"
 #include "widget/student_viewer/student_viewer.h"
+#include "widget/chat/teacher_chat_widget.h"
 #include <QJsonObject>
 #include "service/student_mgmt_service.h"
 #include "server/class_server.h"
@@ -24,7 +26,18 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
 
   connect(ui->actionManage_2, &QAction::triggered, this, &MainWindow::openClassManager);
   connect(ui->actionPath_Editor, &QAction::triggered, this, &MainWindow::openPathEditor);
+  // Add Class Settings action to Settings menu (ensure no duplicate)
+  if (!findChild<QAction*>("actionClassSettings")) {
+    QAction *actionClassSettings = new QAction("Class Settings", this);
+    actionClassSettings->setObjectName("actionClassSettings");
+    ui->menuSettings->addAction(actionClassSettings);
+    connect(actionClassSettings, &QAction::triggered, this, &MainWindow::openClassSettings);
+  }
   connect(ui->actionViewer, &QAction::triggered, this, &MainWindow::openStudentViewer);
+  // Connect Chat action from UI if present
+  if (ui->actionClassChat) {
+    connect(ui->actionClassChat, &QAction::triggered, this, &MainWindow::openTeacherChat);
+  }
   connect(ui->actionStart_Class_3, &QAction::triggered, this, &MainWindow::onStartClassTriggered);
   connect(ui->actionEnd, &QAction::triggered, this, &MainWindow::onEndClassTriggered);
   connect(ui->actionRemote, &QAction::triggered, this, &MainWindow::onRemoteTriggered);
@@ -52,6 +65,22 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   statusBar()->showMessage(QString("Active SQL: %1").arg(m_studentService.activeDatabasePath()));
 }
 
+void MainWindow::openTeacherChat() {
+  if (!m_teacherChatWidget) {
+    m_teacherChatWidget = new TeacherChatWidget(m_classServer, this);
+    activateOrAddSubWindow(m_teacherChatWidget, "Class Chat");
+    connect(m_teacherChatWidget, &QObject::destroyed, this, [this]() { m_teacherChatWidget = nullptr; });
+    // Drain any buffered chat messages
+    for (const auto &p : m_chatBuffer) {
+      if (m_teacherChatWidget) m_teacherChatWidget->appendMessage(p.first, p.second);
+    }
+    m_chatBuffer.clear();
+    return;
+  }
+
+  activateOrAddSubWindow(m_teacherChatWidget, "Class Chat");
+}
+
 void MainWindow::setupViewMenu() {
   m_viewMenu = new QMenu("View", this);
   m_viewMenu->addAction(ui->actionListView);
@@ -70,6 +99,9 @@ void MainWindow::setupViewMenu() {
   viewGroup->addAction(ui->actionListView);
   viewGroup->addAction(ui->actionThumbnailView);
   viewGroup->setExclusive(true);
+  // Ensure the view actions are checkable
+  ui->actionListView->setCheckable(true);
+  ui->actionThumbnailView->setCheckable(true);
 }
 
 MainWindow::~MainWindow() = default;
@@ -117,6 +149,7 @@ void MainWindow::openStudentViewer() {
       m_showHandTip = show;
     });
     connect(m_studentViewerWidget, &StudentViewer::allowPublicChatChanged, this, [this](bool allow){
+      m_allowPublicChat = allow;
       if (m_classServer) m_classServer->setAllowPublicChat(allow);
     });
     connect(m_studentViewerWidget, &StudentViewer::clearHandRequested, this, [this](const QStringList &ids){
@@ -186,10 +219,23 @@ void MainWindow::onStartClassTriggered() {
       return;
     }
 
+    // Load defaults and copy them into runtime settings before starting
+    QSettings defaults("ClassLAN", "Teacher");
+    m_allowStudentHand = defaults.value("ClassDefaults/allowStudentHand", m_allowStudentHand).toBool();
+    m_showHandTip = defaults.value("ClassDefaults/showHandTip", m_showHandTip).toBool();
+    m_allowPublicChat = defaults.value("ClassDefaults/allowPublicChat", m_allowPublicChat).toBool();
+
     if (m_classServer->startServer(config.port, config.password, config.groupName)) {
       statusBar()->showMessage(QString("Class started: %1 on port %2").arg(config.groupName).arg(config.port));
       // Automatically open the Student Viewer when a class starts
       openStudentViewer();
+      // Apply runtime settings to server and viewer
+      if (m_classServer) m_classServer->setAllowPublicChat(m_allowPublicChat);
+      if (m_studentViewerWidget) {
+        m_studentViewerWidget->setAllowStudentHand(m_allowStudentHand);
+        m_studentViewerWidget->setShowHandTip(m_showHandTip);
+        m_studentViewerWidget->setAllowPublicChat(m_allowPublicChat);
+      }
     } else {
       QMessageBox::warning(this, "Start Class", "Failed to start server");
     }
@@ -254,6 +300,12 @@ void MainWindow::onStudentHandStateChanged(const QString &clientId, bool raised)
 
 void MainWindow::onChatMessageReceived(const QString &from, const QString &message) {
   TEACHER_DEBUG << "Chat message from" << from << ":" << message;
+  // If chat UI is open, show immediately; otherwise buffer for later
+  if (m_teacherChatWidget) {
+    m_teacherChatWidget->appendMessage(from, message);
+  } else {
+    m_chatBuffer.append(qMakePair(from, message));
+  }
   statusBar()->showMessage(QString("Chat from %1: %2").arg(from, message), 5000);
 }
 
@@ -289,6 +341,41 @@ void MainWindow::onRemoteTriggered() {
 
   m_remoteSettingsWidget->setPort(m_defaultPort);
   activateOrAddSubWindow(m_remoteSettingsWidget, "Remote Settings");
+}
+
+void MainWindow::openClassSettings() {
+  // Open Class Settings as an MDI subwindow (defaults editor). These settings are
+  // defaults only and should not immediately change runtime class settings.
+  if (!m_classSettingsWidget) {
+    m_classSettingsWidget = new ClassSettingsDialog(this);
+    m_classSettingsWidget->setDefaults(m_allowStudentHand, m_showHandTip, m_allowPublicChat);
+    activateOrAddSubWindow(m_classSettingsWidget, "Class Settings");
+    connect(m_classSettingsWidget, &QObject::destroyed, this, [this]() { m_classSettingsWidget = nullptr; });
+
+    connect(m_classSettingsWidget, &QDialog::accepted, this, [this]() {
+      if (!m_classSettingsWidget) return;
+      bool allowHand = m_classSettingsWidget->allowStudentHand();
+      bool showTip = m_classSettingsWidget->showHandTip();
+      bool allowChat = m_classSettingsWidget->allowPublicChat();
+
+      // Persist defaults
+      QSettings settings("ClassLAN", "Teacher");
+      settings.setValue("ClassDefaults/allowStudentHand", allowHand);
+      settings.setValue("ClassDefaults/showHandTip", showTip);
+      settings.setValue("ClassDefaults/allowPublicChat", allowChat);
+
+      // Update in-memory defaults (used when starting a class)
+      m_allowStudentHand = allowHand;
+      m_showHandTip = showTip;
+      m_allowPublicChat = allowChat;
+
+      // Do not change current running-class settings here; they will be applied when starting a class.
+      statusBar()->showMessage("Class default settings updated", 3000);
+    });
+    return;
+  }
+
+  activateOrAddSubWindow(m_classSettingsWidget, "Class Settings");
 }
 
 void MainWindow::onListViewTriggered() {

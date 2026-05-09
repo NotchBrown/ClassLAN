@@ -24,24 +24,18 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   connect(ui->actionWindowCloseAll, &QAction::triggered, this, &MainWindow::onWindowCloseAll);
   connect(ui->mdiArea, &QMdiArea::subWindowActivated, this, &MainWindow::updateWindowMenu);
 
-  // Activity menu: Raise/Lower hand
-  QMenu *activityMenu = new QMenu("Activity", this);
-  m_actionRaiseHand = new QAction("Raise Hand", this);
-  m_actionLowerHand = new QAction("Lower Hand", this);
-  m_actionDisconnect = new QAction("Disconnect", this);
-  m_actionChat = new QAction("Chat", this);
-  m_actionRaiseHand->setEnabled(false);
-  m_actionLowerHand->setEnabled(false);
-  m_actionDisconnect->setEnabled(false);
-  activityMenu->addAction(m_actionRaiseHand);
-  activityMenu->addAction(m_actionLowerHand);
-  activityMenu->addAction(m_actionChat);
-  activityMenu->addAction(m_actionDisconnect);
-  menuBar()->addAction(activityMenu->menuAction());
-  connect(m_actionRaiseHand, &QAction::triggered, this, &MainWindow::onRaiseHandTriggered);
-  connect(m_actionLowerHand, &QAction::triggered, this, &MainWindow::onLowerHandTriggered);
-  connect(m_actionDisconnect, &QAction::triggered, this, &MainWindow::onDisconnectTriggered);
-  connect(m_actionChat, &QAction::triggered, this, &MainWindow::onChatTriggered);
+  // Wire Activity actions defined in UI
+  m_actionRaiseHand = ui->actionRaiseHand;
+  m_actionLowerHand = ui->actionLowerHand;
+  m_actionChat = ui->actionChat;
+  m_actionDisconnect = ui->actionDisconnect;
+  if (m_actionRaiseHand) m_actionRaiseHand->setEnabled(false);
+  if (m_actionLowerHand) m_actionLowerHand->setEnabled(false);
+  if (m_actionDisconnect) m_actionDisconnect->setEnabled(false);
+  if (m_actionRaiseHand) connect(m_actionRaiseHand, &QAction::triggered, this, &MainWindow::onRaiseHandTriggered);
+  if (m_actionLowerHand) connect(m_actionLowerHand, &QAction::triggered, this, &MainWindow::onLowerHandTriggered);
+  if (m_actionDisconnect) connect(m_actionDisconnect, &QAction::triggered, this, &MainWindow::onDisconnectTriggered);
+  if (m_actionChat) connect(m_actionChat, &QAction::triggered, this, &MainWindow::onChatTriggered);
 
   updateWindowMenu();
 }
@@ -240,6 +234,13 @@ void MainWindow::onChatTriggered() {
     m_chatWidget = new ChatWidget(m_client.get(), this);
     activateOrAddSubWindow(m_chatWidget, "Chat");
     connect(m_chatWidget, &QObject::destroyed, this, [this]() { m_chatWidget = nullptr; });
+    // Drain buffered messages from the client and show history
+    if (m_client) {
+      auto history = m_client->takeChatBuffer();
+      for (const auto &p : history) {
+        m_chatWidget->appendMessage(p.first, p.second);
+      }
+    }
     return;
   }
 

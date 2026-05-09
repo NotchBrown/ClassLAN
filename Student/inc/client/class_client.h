@@ -2,6 +2,8 @@
 
 #include <QObject>
 #include <QJsonObject>
+#include <QList>
+#include <QPair>
 #include <QTcpSocket>
 #include <QTimer>
 #include <memory>
@@ -37,6 +39,9 @@ public:
   QString getConnectedClientId() const;
   QString getClassName() const;
 
+  // Chat buffer: messages received while UI is closed
+  QList<QPair<QString, QString>> takeChatBuffer();
+
   // Hand-raise API
   void setHandRaised(bool raised);
   bool isHandRaised() const;
@@ -59,6 +64,7 @@ private slots:
   void onError(QAbstractSocket::SocketError error);
   void onHeartbeatTimer();
   void onConnectTimeout();
+  void onReconnectTimer();
 
 private:
   void processMessage(const QByteArray &data);
@@ -69,6 +75,7 @@ private:
   QByteArray m_readBuffer;
   QTimer m_heartbeatTimer;
   QTimer m_connectTimeoutTimer;
+  QTimer m_reconnectTimer;
   
   QString m_host;
   int m_port = 0;
@@ -83,7 +90,12 @@ private:
   static constexpr int kHeartbeatInterval = 10000;   // 10 seconds
   static constexpr int kHeartbeatTimeout = 30000;    // 30 seconds
   static constexpr int kConnectTimeout = 15000;      // 15 seconds
+  static constexpr int kReconnectBaseMs = 1000;      // 1 second
+  static constexpr int kMaxReconnectAttempts = 6;
+  int m_reconnectAttempts = 0;
+  bool m_userInitiatedDisconnect = false;
   bool m_handRaised = false;
+  QList<QPair<QString, QString>> m_chatBuffer;
 };
 
 } // namespace student

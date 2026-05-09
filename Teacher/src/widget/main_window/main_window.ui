@@ -59,17 +59,17 @@
     <addaction name="actionManage_2"/>
     <addaction name="actionPath_Editor"/>
     <addaction name="separator"/>
-    <addaction name="actionViewer"/>
+     <addaction name="actionViewer"/>
+     <addaction name="actionClassChat"/>
    </widget>
    <widget class="QMenu" name="menuStart">
     <property name="title">
-         <string>Start</string>
+     <string>Start</string>
     </property>
-        <addaction name="actionStart_Class_3"/>
-        <addaction name="actionEnd"/>
-        <addaction name="separator"/>
-        <addaction name="separator"/>
-        <addaction name="actionExit"/>
+    <addaction name="actionStart_Class_3"/>
+    <addaction name="actionEnd"/>
+    <addaction name="separator"/>
+    <addaction name="actionExit"/>
    </widget>
    <widget class="QMenu" name="menuSettings">
     <property name="title">
@@ -133,7 +133,7 @@
   </action>
   <action name="actionManage_2">
    <property name="text">
-    <string>Manager</string>
+        <string>Class Manager</string>
    </property>
   </action>
   <action name="actionSave_Template">
@@ -156,6 +156,11 @@
     <string>Viewer</string>
    </property>
   </action>
+     <action name="actionClassChat">
+      <property name="text">
+          <string>Chat</string>
+      </property>
+     </action>
   <action name="actionStart_Class_3">
    <property name="text">
     <string>Start Class</string>
@@ -163,19 +168,19 @@
   </action>
   <action name="actionEnd">
    <property name="text">
-    <string>End</string>
+        <string>End Class</string>
    </property>
   </action>
   <action name="actionRemote">
    <property name="text">
-    <string>Remote</string>
+        <string>Remote Settings</string>
    </property>
   </action>
-     <action name="actionExit">
-      <property name="text">
-          <string>Exit</string>
-      </property>
-     </action>
+  <action name="actionExit">
+   <property name="text">
+    <string>Exit</string>
+   </property>
+  </action>
   <action name="actionWindowCascade">
    <property name="text">
     <string>Cascade</string>
@@ -202,14 +207,14 @@
    </property>
   </action>
   <action name="actionControlPanel">
-   <property name="text">
-    <string>Control Panel</string>
-   </property>
    <property name="checkable">
     <bool>true</bool>
    </property>
    <property name="checked">
     <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>Control Panel</string>
    </property>
   </action>
  </widget>

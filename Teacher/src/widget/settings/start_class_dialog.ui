@@ -15,19 +15,19 @@
   </property>
   <layout class="QVBoxLayout" name="verticalLayout">
    <property name="spacing">
-    <number>10</number>
+    <number>3</number>
    </property>
    <property name="leftMargin">
-    <number>15</number>
+    <number>2</number>
    </property>
    <property name="topMargin">
-    <number>15</number>
+    <number>2</number>
    </property>
    <property name="rightMargin">
-    <number>15</number>
+    <number>2</number>
    </property>
    <property name="bottomMargin">
-    <number>15</number>
+    <number>2</number>
    </property>
    <item>
     <widget class="QGroupBox" name="groupBox">
@@ -35,8 +35,23 @@
       <string>Class Settings</string>
      </property>
      <layout class="QFormLayout" name="formLayout">
-      <property name="spacing">
-       <number>10</number>
+      <property name="horizontalSpacing">
+       <number>3</number>
+      </property>
+      <property name="verticalSpacing">
+       <number>3</number>
+      </property>
+      <property name="leftMargin">
+       <number>2</number>
+      </property>
+      <property name="topMargin">
+       <number>2</number>
+      </property>
+      <property name="rightMargin">
+       <number>2</number>
+      </property>
+      <property name="bottomMargin">
+       <number>2</number>
       </property>
       <item row="0" column="0">
        <widget class="QLabel" name="groupLabel">
@@ -68,7 +83,7 @@
       <item row="2" column="1">
        <widget class="QLineEdit" name="passwordLineEdit">
         <property name="echoMode">
-         <enum>QLineEdit::Password</enum>
+         <enum>QLineEdit::EchoMode::Password</enum>
         </property>
        </widget>
       </item>
@@ -82,7 +97,7 @@
       <item row="3" column="1">
        <widget class="QLineEdit" name="confirmPasswordLineEdit">
         <property name="echoMode">
-         <enum>QLineEdit::Password</enum>
+         <enum>QLineEdit::EchoMode::Password</enum>
         </property>
        </widget>
       </item>
@@ -90,10 +105,23 @@
     </widget>
    </item>
    <item>
+    <spacer name="verticalSpacer">
+     <property name="orientation">
+      <enum>Qt::Orientation::Vertical</enum>
+     </property>
+     <property name="sizeHint" stdset="0">
+      <size>
+       <width>20</width>
+       <height>40</height>
+      </size>
+     </property>
+    </spacer>
+   </item>
+   <item>
     <widget class="QWidget" name="buttonBox" native="true">
      <layout class="QHBoxLayout" name="horizontalLayout">
       <property name="spacing">
-       <number>10</number>
+       <number>3</number>
       </property>
       <property name="leftMargin">
        <number>0</number>
@@ -110,7 +138,7 @@
       <item>
        <spacer name="horizontalSpacer">
         <property name="orientation">
-         <enum>Qt::Horizontal</enum>
+         <enum>Qt::Orientation::Horizontal</enum>
         </property>
         <property name="sizeHint" stdset="0">
          <size>
@@ -149,12 +177,32 @@
    <signal>clicked()</signal>
    <receiver>StartClassDialog</receiver>
    <slot>accept()</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>20</x>
+     <y>20</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>20</x>
+     <y>20</y>
+    </hint>
+   </hints>
   </connection>
   <connection>
    <sender>cancelButton</sender>
    <signal>clicked()</signal>
    <receiver>StartClassDialog</receiver>
    <slot>reject()</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>20</x>
+     <y>20</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>20</x>
+     <y>20</y>
+    </hint>
+   </hints>
   </connection>
  </connections>
 </ui>

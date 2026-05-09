@@ -210,18 +210,28 @@ void ClassServer::processMessage(QTcpSocket *socket, const QByteArray &data) {
     info.lastHeartbeat = QDateTime::currentMSecsSinceEpoch();
     // Check handRaised flag in heartbeat payload
     bool handRaised = dataObj["handRaised"].toBool(false);
-    if (handRaised != info.handRaised) {
-      info.handRaised = handRaised;
-      // Emit change so UI can respond if needed
-      if (info.signedIn && !info.clientId.isEmpty()) {
-        emit studentHandStateChanged(info.clientId, info.handRaised);
+    // If student is ignored, do not change their hand state
+    if (!info.ignored && !m_ignoredStudentIds.contains(info.studentId)) {
+      if (handRaised != info.handRaised) {
+        info.handRaised = handRaised;
+        // Emit change so UI can respond if needed
+        if (info.signedIn && !info.clientId.isEmpty()) {
+          emit studentHandStateChanged(info.clientId, info.handRaised);
+        }
       }
+    } else {
+      TEACHER_DEBUG << "Ignoring heartbeat hand state from" << info.clientId;
     }
     sendResponse(socket, "HEARTBEAT", {});
   } else if (type == "CHAT") {
     ClientInfo &info = m_clients[socket];
     if (!info.signedIn) {
       sendResponse(socket, "ERROR", {{"reason", "Not signed in"}});
+      return;
+    }
+    // Drop chat messages silently from ignored students
+    if (info.ignored || m_ignoredStudentIds.contains(info.studentId)) {
+      TEACHER_DEBUG << "Dropping CHAT from ignored student" << info.clientId;
       return;
     }
     if (!m_allowPublicChat) {
@@ -274,6 +284,11 @@ void ClassServer::handleSignInRequest(QTcpSocket *socket, const QJsonObject &sig
   QString studentName = signInData["studentName"].toString();
   QString password = signInData["password"].toString();
 
+  if (!m_clients.contains(socket)) {
+    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Invalid connection"}});
+    return;
+  }
+
   ClientInfo &info = m_clients[socket];
   info.lastHeartbeat = QDateTime::currentMSecsSinceEpoch();
 
@@ -284,22 +299,16 @@ void ClassServer::handleSignInRequest(QTcpSocket *socket, const QJsonObject &sig
     qWarning() << "Sign in failed: client not authenticated";
     sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Not authenticated"}});
     return;
-    bool handRaised = dataObj["handRaised"].toBool(false);
-    // If student is ignored, do not change their hand state
-    if (!info.ignored) {
-      if (handRaised != info.handRaised) {
-        info.handRaised = handRaised;
-        // Emit change so UI can respond if needed
-        if (info.signedIn && !info.clientId.isEmpty()) {
-          emit studentHandStateChanged(info.clientId, info.handRaised);
-        }
-      }
-    } else {
-      TEACHER_DEBUG << "Ignoring heartbeat hand state from" << info.clientId;
-    }
+  }
+
+  if (!m_sessionTokens.contains(sessionToken) || m_sessionTokens[sessionToken] != socket) {
+    qWarning() << "Sign in failed: invalid session token";
+    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Invalid session token"}});
+    return;
+  }
+
   QString error;
   StudentMgmtService service;
-  
   QStringList classes = service.classNames(m_groupName, &error);
   TEACHER_DEBUG << "Available classes for group" << m_groupName << ":" << classes;
   if (!error.isEmpty()) {
@@ -380,6 +389,12 @@ void ClassServer::handleSignInRequest(QTcpSocket *socket, const QJsonObject &sig
   info.classCode = classCode;
   info.signedIn = true;
   info.lastHeartbeat = QDateTime::currentMSecsSinceEpoch();
+
+  // If server-side ignore set contains this studentId, mark info.ignored and notify UI
+  if (m_ignoredStudentIds.contains(studentId)) {
+    info.ignored = true;
+    emit studentIgnoredChanged(info.clientId, true);
+  }
 
   m_state = ServerState::SS4_CONNECTED;
   emit stateChanged(m_state);

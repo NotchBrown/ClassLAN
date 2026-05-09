@@ -140,7 +140,7 @@ void StudentViewer::updateStudentView() {
       card->setStudentId(student.studentId);
       QString status = m_onlineSet.contains(student.studentId) ? "Online" : "Offline";
       if (m_handSet.contains(student.studentId)) status += " (Hand)";
-      if (m_ignoredSet.contains(student.studentId)) status += " (Ignored)";
+      if (m_ignoredSet.contains(student.studentId)) status += " [Kicked]";
       card->setStatus(status);
       card->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
       gridLayout->addWidget(card, row, col);
@@ -191,7 +191,7 @@ void StudentViewer::updateStudentView() {
     for (const teacher::StudentRecord &student : allStudents) {
       QString status = m_onlineSet.contains(student.studentId) ? "Online" : "Offline";
       if (m_handSet.contains(student.studentId)) status += " (Hand)";
-      if (m_ignoredSet.contains(student.studentId)) status += " (Ignored)";
+      if (m_ignoredSet.contains(student.studentId)) status += " [Kicked]";
       QString itemText = QString("[%1] %2 - %3")
         .arg(student.studentId)
         .arg(student.name)
@@ -217,7 +217,7 @@ void StudentViewer::onClientConnected(const QString &clientId) {
   if (m_cardMap.contains(studentId)) {
     StudentCard *card = m_cardMap.value(studentId);
     if (card) {
-      QString status = m_ignoredSet.contains(studentId) ? QString("Online (Ignored)") : QString("Online");
+      QString status = m_ignoredSet.contains(studentId) ? QString("Online [Kicked]") : QString("Online");
       card->setStatus(status);
     }
     return;
@@ -229,7 +229,7 @@ void StudentViewer::onClientConnected(const QString &clientId) {
       if (it && it->data(Qt::UserRole).toString() == studentId) {
         QString base = it->text();
         if (base.contains("-")) base = base.section('-', 0, 0).trimmed();
-        QString status = m_ignoredSet.contains(studentId) ? QString("Online (Ignored)") : QString("Online");
+        QString status = m_ignoredSet.contains(studentId) ? QString("Online [Kicked]") : QString("Online");
         it->setText(base + " - " + status);
         break;
       }
@@ -245,7 +245,7 @@ void StudentViewer::onClientDisconnected(const QString &clientId) {
   if (m_cardMap.contains(studentId)) {
     StudentCard *card = m_cardMap.value(studentId);
     if (card) {
-      QString status = m_ignoredSet.contains(studentId) ? QString("Offline (Ignored)") : QString("Offline");
+      QString status = m_ignoredSet.contains(studentId) ? QString("Offline [Kicked]") : QString("Offline");
       card->setStatus(status);
     }
     return;
@@ -276,7 +276,7 @@ void StudentViewer::onStudentHandStateChanged(const QString &clientId, bool rais
     if (card) {
         QString status = m_onlineSet.contains(studentId) ? "Online" : "Offline";
         if (raised) status += " (Hand)";
-        if (m_ignoredSet.contains(studentId)) status += " (Ignored)";
+        if (m_ignoredSet.contains(studentId)) status += " [Kicked]";
         card->setStatus(status);
       }
     return;
@@ -290,7 +290,7 @@ void StudentViewer::onStudentHandStateChanged(const QString &clientId, bool rais
         if (base.contains("-")) base = base.section('-', 0, 0).trimmed();
         base = base + QString(" - %1").arg(m_onlineSet.contains(studentId) ? "Online" : "Offline");
         if (m_handSet.contains(studentId)) base += " (Hand)";
-        if (m_ignoredSet.contains(studentId)) base += " (Ignored)";
+        if (m_ignoredSet.contains(studentId)) base += " [Kicked]";
         it->setText(base);
         break;
       }
@@ -340,7 +340,7 @@ void StudentViewer::onClearHandClicked() {
           QString base = it->text();
           if (base.contains("-")) base = base.section('-', 0, 0).trimmed();
           QString status = m_onlineSet.contains(sid) ? "Online" : "Offline";
-          if (m_ignoredSet.contains(sid)) status += " (Ignored)";
+          if (m_ignoredSet.contains(sid)) status += " [Kicked]";
           it->setText(base + " - " + status);
           break;
         }
@@ -368,7 +368,7 @@ void StudentViewer::onStudentIgnoredChanged(const QString &clientId, bool ignore
     if (card) {
       QString status = m_onlineSet.contains(studentId) ? "Online" : "Offline";
       if (m_handSet.contains(studentId)) status += " (Hand)";
-      if (m_ignoredSet.contains(studentId)) status += " (Ignored)";
+      if (m_ignoredSet.contains(studentId)) status += " [Kicked]";
       card->setStatus(status);
     }
     return;
@@ -382,10 +382,32 @@ void StudentViewer::onStudentIgnoredChanged(const QString &clientId, bool ignore
         if (base.contains("-")) base = base.section('-', 0, 0).trimmed();
         QString status = m_onlineSet.contains(studentId) ? "Online" : "Offline";
         if (m_handSet.contains(studentId)) status += " (Hand)";
-        if (m_ignoredSet.contains(studentId)) status += " (Ignored)";
+        if (m_ignoredSet.contains(studentId)) status += " [Kicked]";
         it->setText(base + " - " + status);
         break;
       }
     }
   }
+}
+
+void StudentViewer::setAllowStudentHand(bool allowed) {
+  if (ui->controlPanel->findChild<QCheckBox *>("chkAllowHand")) {
+    ui->chkAllowHand->setChecked(allowed);
+  }
+  emit allowStudentHandChanged(allowed);
+}
+
+void StudentViewer::setShowHandTip(bool show) {
+  if (ui->controlPanel->findChild<QCheckBox *>("chkHandTip")) {
+    ui->chkHandTip->setChecked(show);
+  }
+  emit showHandTipChanged(show);
+}
+
+void StudentViewer::setAllowPublicChat(bool allowed) {
+  QCheckBox *chkAllowChat = ui->controlPanel->findChild<QCheckBox *>("chkAllowChat");
+  if (chkAllowChat) {
+    chkAllowChat->setChecked(allowed);
+  }
+  emit allowPublicChatChanged(allowed);
 }

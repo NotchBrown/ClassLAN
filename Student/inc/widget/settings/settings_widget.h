@@ -41,4 +41,5 @@ private:
   std::unique_ptr<Ui::SettingsWidget> ui;
   bool m_modified;
   int m_currentIndex;
+  bool m_suppressSelectionPrompt = false;
 };

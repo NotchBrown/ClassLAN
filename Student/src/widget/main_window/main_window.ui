@@ -57,6 +57,7 @@
      <string>Start</string>
     </property>
     <addaction name="actionConnect"/>
+      <addaction name="actionDisconnect"/>
     <addaction name="separator"/>
     <addaction name="actionExit"/>
    </widget>
@@ -66,6 +67,14 @@
     </property>
     <addaction name="actionSettings"/>
    </widget>
+    <widget class="QMenu" name="menuActivity">
+        <property name="title">
+         <string>Activity</string>
+        </property>
+      <addaction name="actionRaiseHand"/>
+      <addaction name="actionLowerHand"/>
+      <addaction name="actionChat"/>
+     </widget>
    <widget class="QMenu" name="menuWindow">
     <property name="title">
      <string>Window</string>
@@ -83,6 +92,7 @@
    </widget>
    <addaction name="menuStart"/>
    <addaction name="menuSettings"/>
+    <addaction name="menuActivity"/>
    <addaction name="menuWindow"/>
    <addaction name="menuHelp"/>
   </widget>
@@ -116,6 +126,26 @@
     <string>Close All</string>
    </property>
   </action>
+    <action name="actionRaiseHand">
+     <property name="text">
+        <string>Raise Hand</string>
+     </property>
+    </action>
+    <action name="actionLowerHand">
+     <property name="text">
+        <string>Lower Hand</string>
+     </property>
+    </action>
+    <action name="actionChat">
+     <property name="text">
+        <string>Chat</string>
+     </property>
+    </action>
+    <action name="actionDisconnect">
+     <property name="text">
+        <string>Disconnect</string>
+     </property>
+    </action>
   <action name="actionAbout">
    <property name="text">
     <string>About</string>

@@ -3,6 +3,9 @@
 #include "main.h"
 #include "service/student_mgmt_service.h"
 
+#include <QList>
+#include <QPair>
+
 QT_BEGIN_NAMESPACE
 namespace Ui {
 class MainWindow;
@@ -15,6 +18,8 @@ class RemoteSettingsDialog;
 class StudentViewer;
 class StartClassDialog;
 class ClassServer;
+class ClassSettingsDialog;
+class TeacherChatWidget;
 
 class MainWindow final : public QMainWindow {
   Q_OBJECT
@@ -28,6 +33,7 @@ private slots:
   void openPathEditor();
   void openStudentViewer();
   void onRemoteTriggered();
+  void openClassSettings();
   void onStartClassTriggered();
   void onListViewTriggered();
   void onThumbnailViewTriggered();
@@ -42,6 +48,7 @@ private slots:
   void onClientDisconnected(const QString &clientId);
   void onStudentHandStateChanged(const QString &clientId, bool raised);
   void onChatMessageReceived(const QString &from, const QString &message);
+  void openTeacherChat();
   void onEndClassTriggered();
 
 private:
@@ -55,8 +62,12 @@ private:
   ClassPathEditorWidget *m_pathEditorWidget = nullptr;
   RemoteSettingsDialog *m_remoteSettingsWidget = nullptr;
   StudentViewer *m_studentViewerWidget = nullptr;
+  TeacherChatWidget *m_teacherChatWidget = nullptr;
+  ClassSettingsDialog *m_classSettingsWidget = nullptr;
+  QList<QPair<QString, QString>> m_chatBuffer;
   QMenu *m_viewMenu = nullptr;
   int m_defaultPort = 8888;
   bool m_allowStudentHand = false;
   bool m_showHandTip = false;
+  bool m_allowPublicChat = false;
 };

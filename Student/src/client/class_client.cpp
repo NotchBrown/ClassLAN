@@ -14,6 +14,8 @@ ClassClient::ClassClient(QObject *parent) : QObject(parent) {
   connect(&m_socket, &QTcpSocket::errorOccurred, this, &ClassClient::onError);
   connect(&m_heartbeatTimer, &QTimer::timeout, this, &ClassClient::onHeartbeatTimer);
   connect(&m_connectTimeoutTimer, &QTimer::timeout, this, &ClassClient::onConnectTimeout);
+  connect(&m_reconnectTimer, &QTimer::timeout, this, &ClassClient::onReconnectTimer);
+  m_reconnectTimer.setSingleShot(true);
 }
 
 ClassClient::~ClassClient() {
@@ -21,10 +23,17 @@ ClassClient::~ClassClient() {
 }
 
 bool ClassClient::connectToServer(const QString &host, int port, const QString &password) {
-  // allow reconnect from error state or disconnected
-  if (m_state != ClientState::CS0_DISCONNECTED && m_state != ClientState::CS7_ERROR) {
+  // Prevent starting a connection if we are already actively connecting/connected
+  if (m_state == ClientState::CS1_CONNECTING || m_state == ClientState::CS2_CONNECTED ||
+      m_state == ClientState::CS3_AUTHENTICATING || m_state == ClientState::CS5_SIGNING_IN ||
+      m_state == ClientState::CS6_CONNECTED) {
     return false;
   }
+
+  // Prepare for a fresh connect attempt
+  m_userInitiatedDisconnect = false;
+  m_reconnectTimer.stop();
+  m_reconnectAttempts = 0;
 
   m_host = host;
   m_port = port;
@@ -33,6 +42,11 @@ bool ClassClient::connectToServer(const QString &host, int port, const QString &
   m_clientId.clear();
   m_className.clear();
   m_readBuffer.clear();
+
+  // Ensure socket is in a clean state
+  m_heartbeatTimer.stop();
+  m_connectTimeoutTimer.stop();
+  m_socket.abort();
 
   m_state = ClientState::CS1_CONNECTING;
   emit stateChanged(static_cast<int>(m_state));
@@ -71,12 +85,15 @@ bool ClassClient::signIn(const StudentIdentity &identity) {
 
 void ClassClient::disconnectFromServer() {
   if (m_state != ClientState::CS0_DISCONNECTED) {
+    m_userInitiatedDisconnect = true;
+    m_reconnectTimer.stop();
+    m_reconnectAttempts = 0;
     sendMessage("DISCONNECT", {});
     m_socket.close();
     m_heartbeatTimer.stop();
     m_state = ClientState::CS0_DISCONNECTED;
     emit stateChanged(static_cast<int>(m_state));
-    STUDENT_DEBUG << "Disconnected from server";
+    STUDENT_DEBUG << "Disconnected from server (user requested)";
   }
 }
 
@@ -108,6 +125,9 @@ QString ClassClient::getClassName() const {
 
 void ClassClient::onConnected() {
   m_connectTimeoutTimer.stop();
+  // Reset reconnect attempts on successful connect
+  m_reconnectAttempts = 0;
+  m_reconnectTimer.stop();
 
   m_state = ClientState::CS2_CONNECTED;
   emit stateChanged(static_cast<int>(m_state));
@@ -141,6 +161,25 @@ void ClassClient::onDisconnected() {
     emit stateChanged(static_cast<int>(m_state));
     emit disconnected();
     qDebug() << "Disconnected from server";
+
+    // If disconnect was not requested by user, attempt automatic reconnect with backoff
+    if (!m_userInitiatedDisconnect) {
+      if (m_reconnectAttempts < kMaxReconnectAttempts) {
+        int delay = kReconnectBaseMs * (1 << m_reconnectAttempts);
+        if (delay > 30000) delay = 30000; // cap delay at 30s
+        m_reconnectTimer.start(delay);
+        STUDENT_DEBUG << "Scheduling reconnect in ms:" << delay << "attempt" << m_reconnectAttempts + 1;
+        ++m_reconnectAttempts;
+      } else {
+        STUDENT_DEBUG << "Max reconnect attempts reached";
+        // Leave in error state so UI can recover
+        m_state = ClientState::CS7_ERROR;
+        emit stateChanged(static_cast<int>(m_state));
+      }
+    } else {
+      // Clear user-initiated flag after handling
+      m_userInitiatedDisconnect = false;
+    }
   }
 }
 
@@ -164,6 +203,27 @@ void ClassClient::onError(QAbstractSocket::SocketError error) {
   } else {
     // Generic disconnect for other states
     emit disconnected();
+  }
+
+  // If error wasn't caused by an explicit user disconnect, schedule reconnect
+  if (!m_userInitiatedDisconnect) {
+    if (m_reconnectAttempts < kMaxReconnectAttempts) {
+      int delay = kReconnectBaseMs * (1 << m_reconnectAttempts);
+      if (delay > 30000) delay = 30000;
+      m_reconnectTimer.start(delay);
+      STUDENT_DEBUG << "Scheduling reconnect (after error) in ms:" << delay;
+      ++m_reconnectAttempts;
+    } else {
+      STUDENT_DEBUG << "Max reconnect attempts reached (error path)";
+    }
+  }
+}
+
+void ClassClient::onReconnectTimer() {
+  STUDENT_DEBUG << "Reconnect timer fired, attempting to reconnect";
+  // Attempt reconnect using last-known host/port/password
+  if (!m_host.isEmpty() && m_port > 0) {
+    connectToServer(m_host, m_port, m_password);
   }
 }
 
@@ -251,6 +311,8 @@ void ClassClient::processMessage(const QByteArray &data) {
   } else if (type == "CHAT") {
     QString from = dataObj["from"].toString();
     QString msg = dataObj["message"].toString();
+    // Store in buffer so UI can retrieve history when opened
+    m_chatBuffer.append(qMakePair(from, msg));
     emit chatMessageReceived(from, msg);
   } else if (type == "DISCONNECT") {
     m_heartbeatTimer.stop();
@@ -265,6 +327,12 @@ void ClassClient::processMessage(const QByteArray &data) {
     bool hand = dataObj["handRaised"].toBool(false);
     setHandRaised(hand);
   }
+}
+
+QList<QPair<QString, QString>> ClassClient::takeChatBuffer() {
+  QList<QPair<QString, QString>> copy = m_chatBuffer;
+  m_chatBuffer.clear();
+  return copy;
 }
 
 void ClassClient::sendChatMessage(const QString &message) {

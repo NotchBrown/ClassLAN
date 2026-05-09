@@ -63,7 +63,9 @@ void SettingsWidget::loadIdentities() {
 }
 
 void SettingsWidget::onIdentitySelected() {
-  if (m_modified) {
+  if (m_suppressSelectionPrompt) {
+    // Programmatic selection change; skip user prompt
+  } else if (m_modified) {
     int ret = QMessageBox::question(this, "Save Changes", 
       "Do you want to save changes to the current identity?",
       QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel);
@@ -108,7 +110,10 @@ void SettingsWidget::onNewClicked() {
   clearFields();
   m_currentIndex = -1;
   m_modified = false;
+  // Suppress selection-change prompt while clearing selection programmatically
+  m_suppressSelectionPrompt = true;
   ui->identityList->clearSelection();
+  m_suppressSelectionPrompt = false;
   updateButtons();
 }
 
@@ -237,9 +242,12 @@ void SettingsWidget::saveCurrentIdentity() {
     auto *item = new QListWidgetItem(displayText);
     student::StudentIdentity identity{classCode, studentId, studentName, password, grade, cls};
     item->setData(Qt::UserRole, QVariant::fromValue(identity));
+    // Suppress selection-change prompt while programmatically selecting the new item
+    m_suppressSelectionPrompt = true;
     ui->identityList->addItem(item);
     ui->identityList->setCurrentItem(item);
     m_currentIndex = count;
+    m_suppressSelectionPrompt = false;
   }
 
   settings.setValue("LastIdentity/classCode", classCode);
@@ -257,7 +265,9 @@ void SettingsWidget::onApplyClicked() {
 
 void SettingsWidget::onOkClicked() {
   if (m_modified) {
+    m_suppressSelectionPrompt = true;
     saveCurrentIdentity();
+    m_suppressSelectionPrompt = false;
   }
   emit saved();
   emit closed();

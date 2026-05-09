@@ -43,12 +43,17 @@ set(TEACHER_SOURCES
     inc/widget/settings/start_class_dialog.h
     src/widget/settings/start_class_dialog.cpp
     src/widget/settings/start_class_dialog.ui
+    inc/widget/settings/class_settings_dialog.h
+    src/widget/settings/class_settings_dialog.cpp
     inc/widget/student_card/student_card.h
     src/widget/student_card/student_card.cpp
     src/widget/student_card/student_card.ui
     inc/widget/student_viewer/student_viewer.h
     src/widget/student_viewer/student_viewer.cpp
     src/widget/student_viewer/student_viewer.ui
+    src/widget/chat/teacher_chat_widget.ui
+    inc/widget/chat/teacher_chat_widget.h
+    src/widget/chat/teacher_chat_widget.cpp
 )
 
 qt_add_executable(ClassLANTeacher WIN32 ${TEACHER_SOURCES})
@@ -71,6 +76,8 @@ target_include_directories(ClassLANTeacher PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/student_card
     ${CMAKE_CURRENT_SOURCE_DIR}/src/widget/student_viewer
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/student_viewer
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/widget/chat
+    ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/chat
 )
 
 target_link_libraries(ClassLANTeacher PRIVATE

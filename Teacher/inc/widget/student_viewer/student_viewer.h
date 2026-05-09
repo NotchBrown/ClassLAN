@@ -42,6 +42,11 @@ public slots:
 
   void onStudentIgnoredChanged(const QString &clientId, bool ignored);
 
+  // setters for defaults/UI control
+  void setAllowStudentHand(bool allowed);
+  void setShowHandTip(bool show);
+  void setAllowPublicChat(bool allowed);
+
 public slots:
   void onClientConnected(const QString &clientId);
   void onClientDisconnected(const QString &clientId);

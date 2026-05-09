@@ -8,6 +8,8 @@ class QTextEdit;
 class QLineEdit;
 class QPushButton;
 
+namespace Ui { class ChatWidget; }
+
 class ChatWidget : public QWidget {
   Q_OBJECT
 public:
@@ -22,7 +24,5 @@ private slots:
 
 private:
   student::ClassClient *m_client = nullptr;
-  QTextEdit *m_text = nullptr;
-  QLineEdit *m_input = nullptr;
-  QPushButton *m_send = nullptr;
+  std::unique_ptr<Ui::ChatWidget> ui;
 };

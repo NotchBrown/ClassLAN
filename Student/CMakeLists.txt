@@ -31,6 +31,7 @@ set(STUDENT_SOURCES
     inc/client/class_client.h
     src/widget/chat/chat_widget.cpp
     src/widget/chat/chat_widget.h
+    src/widget/chat/chat_widget.ui
 )
 
 qt_add_executable(ClassLANStudent WIN32 ${STUDENT_SOURCES})
