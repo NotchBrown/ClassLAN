@@ -63,11 +63,13 @@
    </widget>
    <widget class="QMenu" name="menuStart">
     <property name="title">
-     <string>Start</string>
+         <string>Start</string>
     </property>
-    <addaction name="actionStart_Class_3"/>
-    <addaction name="separator"/>
-    <addaction name="actionEnd"/>
+        <addaction name="actionStart_Class_3"/>
+        <addaction name="actionEnd"/>
+        <addaction name="separator"/>
+        <addaction name="separator"/>
+        <addaction name="actionExit"/>
    </widget>
    <widget class="QMenu" name="menuSettings">
     <property name="title">
@@ -169,6 +171,11 @@
     <string>Remote</string>
    </property>
   </action>
+     <action name="actionExit">
+      <property name="text">
+          <string>Exit</string>
+      </property>
+     </action>
   <action name="actionWindowCascade">
    <property name="text">
     <string>Cascade</string>

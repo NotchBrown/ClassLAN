@@ -40,6 +40,9 @@ private slots:
   void onServerStateChanged();
   void onClientConnected(const QString &clientId);
   void onClientDisconnected(const QString &clientId);
+  void onStudentHandStateChanged(const QString &clientId, bool raised);
+  void onChatMessageReceived(const QString &from, const QString &message);
+  void onEndClassTriggered();
 
 private:
   void activateOrAddSubWindow(QWidget *widget, const QString &title);
@@ -54,4 +57,6 @@ private:
   StudentViewer *m_studentViewerWidget = nullptr;
   QMenu *m_viewMenu = nullptr;
   int m_defaultPort = 8888;
+  bool m_allowStudentHand = false;
+  bool m_showHandTip = false;
 };

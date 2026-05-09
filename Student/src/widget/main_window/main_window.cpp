@@ -1,9 +1,12 @@
 #include "widget/main_window/main_window.h"
 #include "ui_main_window.h"
 #include "widget/settings/settings_widget.h"
+#include "widget/chat/chat_widget.h"
 #include "widget/connect/connect_widget.h"
 #include "widget/connect/sign_in_widget.h"
 #include "client/class_client.h"
+#include <QCloseEvent>
+#include <QMessageBox>
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_unique<Ui::MainWindow>()) {
   ui->setupUi(this);
@@ -20,6 +23,25 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   connect(ui->actionWindowTile, &QAction::triggered, this, &MainWindow::onWindowTile);
   connect(ui->actionWindowCloseAll, &QAction::triggered, this, &MainWindow::onWindowCloseAll);
   connect(ui->mdiArea, &QMdiArea::subWindowActivated, this, &MainWindow::updateWindowMenu);
+
+  // Activity menu: Raise/Lower hand
+  QMenu *activityMenu = new QMenu("Activity", this);
+  m_actionRaiseHand = new QAction("Raise Hand", this);
+  m_actionLowerHand = new QAction("Lower Hand", this);
+  m_actionDisconnect = new QAction("Disconnect", this);
+  m_actionChat = new QAction("Chat", this);
+  m_actionRaiseHand->setEnabled(false);
+  m_actionLowerHand->setEnabled(false);
+  m_actionDisconnect->setEnabled(false);
+  activityMenu->addAction(m_actionRaiseHand);
+  activityMenu->addAction(m_actionLowerHand);
+  activityMenu->addAction(m_actionChat);
+  activityMenu->addAction(m_actionDisconnect);
+  menuBar()->addAction(activityMenu->menuAction());
+  connect(m_actionRaiseHand, &QAction::triggered, this, &MainWindow::onRaiseHandTriggered);
+  connect(m_actionLowerHand, &QAction::triggered, this, &MainWindow::onLowerHandTriggered);
+  connect(m_actionDisconnect, &QAction::triggered, this, &MainWindow::onDisconnectTriggered);
+  connect(m_actionChat, &QAction::triggered, this, &MainWindow::onChatTriggered);
 
   updateWindowMenu();
 }
@@ -46,6 +68,8 @@ void MainWindow::onConnectTriggered() {
     m_connectWidget = new ConnectWidget(m_client.get(), this);
     activateOrAddSubWindow(m_connectWidget, "Connect");
     connect(m_connectWidget, &ConnectWidget::connected, this, &MainWindow::onConnected);
+    // Connect client hand state updates to UI
+    connect(m_client.get(), &student::ClassClient::handStateChanged, this, &MainWindow::onClientHandStateChanged);
     connect(m_connectWidget, &ConnectWidget::connectionFailed, this, &MainWindow::onConnectionFailed);
     connect(m_connectWidget, &QObject::destroyed, this, [this]() { m_connectWidget = nullptr; });
     return;
@@ -125,7 +149,9 @@ void MainWindow::activateOrAddSubWindow(QWidget *widget, const QString &title) {
 
   auto *subWindow = ui->mdiArea->addSubWindow(widget);
   subWindow->setWindowTitle(title);
-  subWindow->resize(640, 480);
+  // Use widget's minimum size hint as default and apply small margins
+  widget->setContentsMargins(2, 2, 2, 2);
+  subWindow->resize(widget->minimumSizeHint().expandedTo(QSize(320, 240)));
   widget->show();
   ui->mdiArea->setActiveSubWindow(subWindow);
 }
@@ -178,6 +204,10 @@ void MainWindow::onSignedIn(const QString &clientId, const QString &className) {
     m_signInWidget->close();
     m_signInWidget = nullptr;
   }
+  // Enable activity menu when signed in
+  if (m_actionRaiseHand) m_actionRaiseHand->setEnabled(true);
+  if (m_actionLowerHand) m_actionLowerHand->setEnabled(m_client ? m_client->isHandRaised() : false);
+  if (m_actionDisconnect) m_actionDisconnect->setEnabled(true);
 }
 
 void MainWindow::onSignInFailed(const QString &reason) {
@@ -188,4 +218,73 @@ void MainWindow::onDisconnected() {
   m_isConnected = false;
   m_client.reset();
   closeConnectWidgets();
+  if (m_actionRaiseHand) m_actionRaiseHand->setEnabled(false);
+  if (m_actionLowerHand) m_actionLowerHand->setEnabled(false);
+  if (m_actionDisconnect) m_actionDisconnect->setEnabled(false);
+}
+
+void MainWindow::onDisconnectTriggered() {
+  if (m_client) {
+    m_client->disconnectFromServer();
+  }
+}
+
+void MainWindow::onChatTriggered() {
+  if (!m_client) {
+    QMessageBox::information(this, "Chat", "Please connect and sign in to use chat.");
+    return;
+  }
+
+  // Open chat window in Activity (create on demand)
+  if (!m_chatWidget) {
+    m_chatWidget = new ChatWidget(m_client.get(), this);
+    activateOrAddSubWindow(m_chatWidget, "Chat");
+    connect(m_chatWidget, &QObject::destroyed, this, [this]() { m_chatWidget = nullptr; });
+    return;
+  }
+
+  activateOrAddSubWindow(m_chatWidget, "Chat");
+}
+
+void MainWindow::onRaiseHandTriggered() {
+  if (m_client) {
+    m_client->setHandRaised(true);
+    m_actionRaiseHand->setEnabled(false);
+    m_actionLowerHand->setEnabled(true);
+  }
+}
+
+void MainWindow::onLowerHandTriggered() {
+  if (m_client) {
+    m_client->setHandRaised(false);
+    m_actionRaiseHand->setEnabled(true);
+    m_actionLowerHand->setEnabled(false);
+  }
+}
+
+void MainWindow::onClientHandStateChanged(bool raised) {
+  if (raised) {
+    if (m_actionRaiseHand) m_actionRaiseHand->setEnabled(false);
+    if (m_actionLowerHand) m_actionLowerHand->setEnabled(true);
+  } else {
+    if (m_actionRaiseHand) m_actionRaiseHand->setEnabled(true);
+    if (m_actionLowerHand) m_actionLowerHand->setEnabled(false);
+  }
+}
+
+void MainWindow::closeEvent(QCloseEvent *event) {
+  if (m_client && m_client->getState() != student::ClassClient::ClientState::CS0_DISCONNECTED) {
+    QMessageBox::StandardButton reply = QMessageBox::question(
+        this, "Confirm Exit",
+        "Client is connected or connecting. Do you want to disconnect and exit?",
+        QMessageBox::Yes | QMessageBox::No);
+    if (reply == QMessageBox::No) {
+      event->ignore();
+      return;
+    }
+    // Disconnect gracefully
+    m_client->disconnectFromServer();
+  }
+
+  QMainWindow::closeEvent(event);
 }

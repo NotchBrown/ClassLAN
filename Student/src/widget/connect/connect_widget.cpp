@@ -2,6 +2,7 @@
 #include "ui_connect_widget.h"
 #include "client/class_client.h"
 #include <QMessageBox>
+#include <QMdiSubWindow>
 
 ConnectWidget::ConnectWidget(student::ClassClient *client, QWidget *parent) :
   QWidget(parent),
@@ -59,7 +60,12 @@ void ConnectWidget::onCancelClicked() {
   if (m_client && m_client->getState() != student::ClassClient::ClientState::CS0_DISCONNECTED) {
     m_client->disconnectFromServer();
   }
-  close();
+  if (auto *sub = qobject_cast<QMdiSubWindow *>(parentWidget())) {
+    sub->close();
+    sub->deleteLater();
+  } else {
+    close();
+  }
 }
 
 void ConnectWidget::onClientStateChanged(int state) {

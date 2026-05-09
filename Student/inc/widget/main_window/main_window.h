@@ -15,6 +15,7 @@ class ClassClient;
 class SettingsWidget;
 class ConnectWidget;
 class SignInWidget;
+class ChatWidget;
 
 class MainWindow final : public QMainWindow {
   Q_OBJECT
@@ -31,12 +32,17 @@ private slots:
   void onWindowTile();
   void onWindowCloseAll();
   void updateWindowMenu();
+  void onDisconnectTriggered();
+  void onChatTriggered();
 
   void onConnected(const QString &sessionToken);
   void onConnectionFailed(const QString &reason);
   void onSignedIn(const QString &clientId, const QString &className);
   void onSignInFailed(const QString &reason);
   void onDisconnected();
+    void onRaiseHandTriggered();
+    void onLowerHandTriggered();
+    void onClientHandStateChanged(bool raised);
 
 private:
   void activateOrAddSubWindow(QWidget *widget, const QString &title);
@@ -49,4 +55,11 @@ private:
   SignInWidget *m_signInWidget = nullptr;
   std::unique_ptr<student::ClassClient> m_client;
   bool m_isConnected = false;
+    QAction *m_actionRaiseHand = nullptr;
+    QAction *m_actionLowerHand = nullptr;
+    QAction *m_actionDisconnect = nullptr;
+    QAction *m_actionChat = nullptr;
+    ChatWidget *m_chatWidget = nullptr;
+protected:
+  void closeEvent(QCloseEvent *event) override;
 };

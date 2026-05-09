@@ -6,6 +6,7 @@
 #include "widget/settings/remote_settings_dialog.h"
 #include "widget/settings/start_class_dialog.h"
 #include "widget/student_viewer/student_viewer.h"
+#include <QJsonObject>
 #include "service/student_mgmt_service.h"
 #include "server/class_server.h"
 #include <QSettings>
@@ -25,7 +26,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   connect(ui->actionPath_Editor, &QAction::triggered, this, &MainWindow::openPathEditor);
   connect(ui->actionViewer, &QAction::triggered, this, &MainWindow::openStudentViewer);
   connect(ui->actionStart_Class_3, &QAction::triggered, this, &MainWindow::onStartClassTriggered);
+  connect(ui->actionEnd, &QAction::triggered, this, &MainWindow::onEndClassTriggered);
   connect(ui->actionRemote, &QAction::triggered, this, &MainWindow::onRemoteTriggered);
+  connect(ui->actionExit, &QAction::triggered, qApp, &QApplication::quit);
   connect(ui->actionListView, &QAction::triggered, this, &MainWindow::onListViewTriggered);
   connect(ui->actionThumbnailView, &QAction::triggered, this, &MainWindow::onThumbnailViewTriggered);
   connect(ui->actionControlPanel, &QAction::triggered, this, &MainWindow::onControlPanelTriggered);
@@ -41,6 +44,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   connect(m_classServer, &ClassServer::stateChanged, this, &MainWindow::onServerStateChanged);
   connect(m_classServer, &ClassServer::clientConnected, this, &MainWindow::onClientConnected);
   connect(m_classServer, &ClassServer::clientDisconnected, this, &MainWindow::onClientDisconnected);
+  connect(m_classServer, &ClassServer::studentHandStateChanged, this, &MainWindow::onStudentHandStateChanged);
+  connect(m_classServer, &ClassServer::chatMessageReceived, this, &MainWindow::onChatMessageReceived);
 
   updateWindowMenu();
 
@@ -96,13 +101,50 @@ void MainWindow::openStudentViewer() {
     m_studentViewerWidget = new StudentViewer(&m_studentService, this);
     auto *subWindow = ui->mdiArea->addSubWindow(m_studentViewerWidget);
     subWindow->setWindowTitle("Student Viewer");
-    subWindow->resize(ui->mdiArea->size());
+    m_studentViewerWidget->setContentsMargins(2, 2, 2, 2);
+    subWindow->resize(m_studentViewerWidget->minimumSizeHint().expandedTo(QSize(320,240)));
     m_studentViewerWidget->show();
     ui->mdiArea->setActiveSubWindow(subWindow);
 
     connect(m_studentViewerWidget, &QObject::destroyed, this, [this]() {
       m_studentViewerWidget = nullptr;
       updateWindowMenu();
+    });
+    connect(m_studentViewerWidget, &StudentViewer::allowStudentHandChanged, this, [this](bool allowed){
+      m_allowStudentHand = allowed;
+    });
+    connect(m_studentViewerWidget, &StudentViewer::showHandTipChanged, this, [this](bool show){
+      m_showHandTip = show;
+    });
+    connect(m_studentViewerWidget, &StudentViewer::allowPublicChatChanged, this, [this](bool allow){
+      if (m_classServer) m_classServer->setAllowPublicChat(allow);
+    });
+    connect(m_studentViewerWidget, &StudentViewer::clearHandRequested, this, [this](const QStringList &ids){
+      for (const QString &sid : ids) {
+        if (m_classServer) {
+          m_classServer->sendCommandToClient(sid, "SET_HAND", QJsonObject{{"handRaised", false}});
+        }
+      }
+    });
+    connect(m_studentViewerWidget, &StudentViewer::kickRequested, this, [this](const QStringList &ids){
+      for (const QString &sid : ids) {
+        if (!m_classServer) continue;
+        // Toggle ignore state: if already ignored -> unignore, else ignore
+        if (m_classServer->isStudentIgnored(sid)) {
+          m_classServer->unignoreStudent(sid);
+          TEACHER_DEBUG << "Unignored student" << sid;
+        } else {
+          m_classServer->ignoreStudent(sid);
+          TEACHER_DEBUG << "Ignored student" << sid;
+        }
+      }
+    });
+
+    // Server -> viewer: reflect ignore state changes in UI
+    connect(m_classServer, &ClassServer::studentIgnoredChanged, this, [this](const QString &clientId, bool ignored){
+      if (m_studentViewerWidget) {
+        m_studentViewerWidget->onStudentIgnoredChanged(clientId, ignored);
+      }
     });
     return;
   }
@@ -146,6 +188,8 @@ void MainWindow::onStartClassTriggered() {
 
     if (m_classServer->startServer(config.port, config.password, config.groupName)) {
       statusBar()->showMessage(QString("Class started: %1 on port %2").arg(config.groupName).arg(config.port));
+      // Automatically open the Student Viewer when a class starts
+      openStudentViewer();
     } else {
       QMessageBox::warning(this, "Start Class", "Failed to start server");
     }
@@ -155,14 +199,78 @@ void MainWindow::onStartClassTriggered() {
 void MainWindow::onServerStateChanged() {
   QString stateStr = m_classServer->getStateString();
   statusBar()->showMessage(QString("Server: %1").arg(stateStr));
+
+  // Update menu action enabled state
+  auto st = m_classServer->getState();
+  bool stopped = (st == ClassServer::ServerState::SS0_STOPPED);
+  ui->actionStart_Class_3->setEnabled(stopped);
+  ui->actionEnd->setEnabled(!stopped);
+
+  // Close viewer when server stops
+  if (stopped) {
+    if (m_studentViewerWidget) {
+      for (QMdiSubWindow *sw : ui->mdiArea->subWindowList()) {
+        if (sw->widget() == m_studentViewerWidget) {
+          sw->close();
+          break;
+        }
+      }
+    }
+  } else {
+    // Ensure viewer is open while class is running
+    if (!m_studentViewerWidget) {
+      openStudentViewer();
+    }
+  }
 }
 
 void MainWindow::onClientConnected(const QString &clientId) {
   statusBar()->showMessage(QString("Client connected: %1").arg(clientId));
+  if (m_studentViewerWidget) {
+    m_studentViewerWidget->onClientConnected(clientId);
+  }
 }
 
 void MainWindow::onClientDisconnected(const QString &clientId) {
   statusBar()->showMessage(QString("Client disconnected: %1").arg(clientId));
+  if (m_studentViewerWidget) {
+    m_studentViewerWidget->onClientDisconnected(clientId);
+  }
+}
+
+void MainWindow::onStudentHandStateChanged(const QString &clientId, bool raised) {
+  if (!m_allowStudentHand) return; // ignore if not allowed
+
+  // Forward to viewer for visual update
+  if (m_studentViewerWidget) {
+    m_studentViewerWidget->onStudentHandStateChanged(clientId, raised);
+  }
+
+  if (m_showHandTip) {
+    QString msg = QString("Student %1 %2 hand").arg(clientId, (raised ? "raised" : "lowered"));
+    QMessageBox::information(this, "Student Hand", msg);
+  }
+}
+
+void MainWindow::onChatMessageReceived(const QString &from, const QString &message) {
+  TEACHER_DEBUG << "Chat message from" << from << ":" << message;
+  statusBar()->showMessage(QString("Chat from %1: %2").arg(from, message), 5000);
+}
+
+void MainWindow::onEndClassTriggered() {
+  if (m_classServer && m_classServer->getState() != ClassServer::ServerState::SS0_STOPPED) {
+    m_classServer->stopServer();
+    statusBar()->showMessage("Class ended");
+    // Close Student Viewer when class ends
+    if (m_studentViewerWidget) {
+      for (QMdiSubWindow *sw : ui->mdiArea->subWindowList()) {
+        if (sw->widget() == m_studentViewerWidget) {
+          sw->close();
+          break;
+        }
+      }
+    }
+  }
 }
 
 void MainWindow::onRemoteTriggered() {
@@ -291,7 +399,8 @@ void MainWindow::activateOrAddSubWindow(QWidget *widget, const QString &title) {
 
   auto *subWindow = ui->mdiArea->addSubWindow(widget);
   subWindow->setWindowTitle(title);
-  subWindow->resize(640, 480);
+  widget->setContentsMargins(2, 2, 2, 2);
+  subWindow->resize(widget->minimumSizeHint().expandedTo(QSize(320, 240)));
   widget->show();
   ui->mdiArea->setActiveSubWindow(subWindow);
 }

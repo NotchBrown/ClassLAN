@@ -277,13 +277,6 @@ bool StudentMgmtService::deleteGroup(const QString &groupName, QString *error) {
 }
 
 bool StudentMgmtService::upsertClass(const QString &groupName, const QString &className, QString *error) {
-  if (!teacher::fixedClassNames().contains(className)) {
-    if (error) {
-      *error = QString("Class '%1' is not in fixed class set.").arg(className);
-    }
-    return false;
-  }
-
   const QString activeDb = activeDbOrError(error);
   if (activeDb.isEmpty()) {
     return false;
@@ -337,12 +330,7 @@ bool StudentMgmtService::deleteClass(const QString &groupName, const QString &cl
 
 bool StudentMgmtService::upsertStudent(const QString &groupName, const QString &className,
                                        const teacher::StudentRecord &student, QString *error) {
-  if (!teacher::fixedClassNames().contains(className)) {
-    if (error) {
-      *error = QString("Class '%1' is not in fixed class set.").arg(className);
-    }
-    return false;
-  }
+  (void)groupName; (void)className; // allow arbitrary class names
   if (student.studentId.trimmed().isEmpty()) {
     if (error) {
       *error = "Student ID cannot be empty.";
@@ -433,13 +421,6 @@ bool StudentMgmtService::deleteStudent(const QString &groupName, const QString &
 
 bool StudentMgmtService::exportCsvTemplate(const QString &filePath, const QString &groupName, const QString &className,
                                            QString *error) const {
-  if (!teacher::fixedClassNames().contains(className)) {
-    if (error) {
-      *error = QString("Class '%1' is not in fixed class set.").arg(className);
-    }
-    return false;
-  }
-
   QFile file(filePath);
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
     if (error) {
@@ -447,6 +428,9 @@ bool StudentMgmtService::exportCsvTemplate(const QString &filePath, const QStrin
     }
     return false;
   }
+
+  // Write UTF-8 BOM so Excel recognizes UTF-8 encoded CSV with Chinese characters
+  file.write("\xEF\xBB\xBF");
 
   QTextStream stream(&file);
   stream << "Group,Class,StudentID,Name,Password\n";
@@ -470,6 +454,9 @@ bool StudentMgmtService::exportGroupClassData(const QString &filePath, const QSt
     }
     return false;
   }
+
+  // Write UTF-8 BOM for compatibility with Excel on Windows
+  file.write("\xEF\xBB\xBF");
 
   QTextStream stream(&file);
   stream << "Group,Class,StudentID,Name,Password\n";
@@ -607,12 +594,7 @@ bool StudentMgmtService::importCsvTemplate(const QString &filePath, QString *err
       return false;
     }
 
-    if (!teacher::fixedClassNames().contains(templateClass)) {
-      if (error) {
-        *error = QString("Class '%1' is not in fixed class set.").arg(templateClass);
-      }
-      return false;
-    }
+    Q_UNUSED(templateClass);
 
     CsvStudent student;
     student.studentId = fieldAt(fields, studentIdCol);
@@ -881,12 +863,7 @@ bool StudentMgmtService::ensureGroupAndClass(QSqlDatabase &db, const QString &gr
     return false;
   }
 
-  if (!teacher::fixedClassNames().contains(normalizedClass)) {
-    if (error) {
-      *error = QString("Class '%1' is not in fixed class set.").arg(normalizedClass);
-    }
-    return false;
-  }
+  Q_UNUSED(normalizedClass);
 
   QSqlQuery groupInsert(db);
   groupInsert.prepare("INSERT INTO groups(name) VALUES(?) ON CONFLICT(name) DO NOTHING");

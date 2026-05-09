@@ -1,6 +1,7 @@
 param(
     [switch]$RN,
-    [string]$QtBin = "D:\Qt\6.11.0\mingw_64\bin"
+    [string]$QtBin = "D:\Qt\6.11.0\mingw_64\bin",
+    [int]$Jobs = 8
 )
 
 $ErrorActionPreference = "Stop"
@@ -99,7 +100,7 @@ function Invoke-ProjectBuild {
 
     & $cmakeExe @cmakeArgs
 
-    & $cmakeExe --build $BuildDir --config Release --parallel
+    & $cmakeExe --build $BuildDir --config Release --parallel $Jobs
     & $cmakeExe --install $BuildDir --config Release --prefix $InstallDir
 
     $exe = Get-ChildItem -Path $InstallDir -Filter "*.exe" -Recurse | Select-Object -First 1

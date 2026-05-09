@@ -208,7 +208,29 @@ void ClassServer::processMessage(QTcpSocket *socket, const QByteArray &data) {
   } else if (type == "HEARTBEAT") {
     ClientInfo &info = m_clients[socket];
     info.lastHeartbeat = QDateTime::currentMSecsSinceEpoch();
+    // Check handRaised flag in heartbeat payload
+    bool handRaised = dataObj["handRaised"].toBool(false);
+    if (handRaised != info.handRaised) {
+      info.handRaised = handRaised;
+      // Emit change so UI can respond if needed
+      if (info.signedIn && !info.clientId.isEmpty()) {
+        emit studentHandStateChanged(info.clientId, info.handRaised);
+      }
+    }
     sendResponse(socket, "HEARTBEAT", {});
+  } else if (type == "CHAT") {
+    ClientInfo &info = m_clients[socket];
+    if (!info.signedIn) {
+      sendResponse(socket, "ERROR", {{"reason", "Not signed in"}});
+      return;
+    }
+    if (!m_allowPublicChat) {
+      sendResponse(socket, "ERROR", {{"reason", "Public chat disabled"}});
+      return;
+    }
+    QString msg = dataObj["message"].toString();
+    QString from = info.clientId.isEmpty() ? (info.studentId + ":" + info.studentName) : info.clientId;
+    broadcastChat(from, msg);
   } else if (type == "DISCONNECT") {
     ClientInfo info = m_clients[socket];
     if (info.signedIn) {
@@ -262,14 +284,19 @@ void ClassServer::handleSignInRequest(QTcpSocket *socket, const QJsonObject &sig
     qWarning() << "Sign in failed: client not authenticated";
     sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Not authenticated"}});
     return;
-  }
-
-  if (!m_sessionTokens.contains(sessionToken) || m_sessionTokens[sessionToken] != socket) {
-    qWarning() << "Sign in failed: invalid session token";
-    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Invalid session token"}});
-    return;
-  }
-
+    bool handRaised = dataObj["handRaised"].toBool(false);
+    // If student is ignored, do not change their hand state
+    if (!info.ignored) {
+      if (handRaised != info.handRaised) {
+        info.handRaised = handRaised;
+        // Emit change so UI can respond if needed
+        if (info.signedIn && !info.clientId.isEmpty()) {
+          emit studentHandStateChanged(info.clientId, info.handRaised);
+        }
+      }
+    } else {
+      TEACHER_DEBUG << "Ignoring heartbeat hand state from" << info.clientId;
+    }
   QString error;
   StudentMgmtService service;
   
@@ -382,4 +409,101 @@ void ClassServer::sendResponse(QTcpSocket *socket, const QString &type, const QJ
   payload.append('\n');
   socket->write(payload);
   socket->flush();
+}
+
+bool ClassServer::sendCommandToClient(const QString &clientIdOrStudentId, const QString &type, const QJsonObject &data) {
+  for (auto it = m_clients.begin(); it != m_clients.end(); ++it) {
+    ClientInfo &info = it.value();
+    if (!info.socket) continue;
+    if (info.clientId == clientIdOrStudentId || info.studentId == clientIdOrStudentId) {
+      sendResponse(info.socket, type, data);
+      TEACHER_DEBUG << "Sent command" << type << "to" << info.clientId;
+      return true;
+    }
+  }
+  return false;
+}
+
+bool ClassServer::disconnectClient(const QString &clientIdOrStudentId, const QString &reason) {
+  for (auto it = m_clients.begin(); it != m_clients.end(); ++it) {
+    ClientInfo info = it.value();
+    if (!info.socket) continue;
+    if (info.clientId == clientIdOrStudentId || info.studentId == clientIdOrStudentId) {
+      sendResponse(info.socket, "DISCONNECT", {{"reason", reason}});
+      info.socket->close();
+      TEACHER_DEBUG << "Disconnected client" << info.clientId << "reason:" << reason;
+      return true;
+    }
+  }
+  return false;
+}
+
+bool ClassServer::ignoreStudent(const QString &clientIdOrStudentId) {
+  QString sid = clientIdOrStudentId;
+  if (sid.contains(':')) sid = sid.section(':', 0, 0);
+  if (sid.isEmpty()) return false;
+  if (m_ignoredStudentIds.contains(sid)) return false;
+  m_ignoredStudentIds.insert(sid);
+  // Mark connected client infos as ignored
+  for (auto it = m_clients.begin(); it != m_clients.end(); ++it) {
+    ClientInfo &info = it.value();
+    if (info.studentId == sid) {
+      info.ignored = true;
+      QString clientId = info.clientId.isEmpty() ? sid : info.clientId;
+      emit studentIgnoredChanged(clientId, true);
+    }
+  }
+  TEACHER_DEBUG << "Ignored student" << sid;
+  return true;
+}
+
+bool ClassServer::unignoreStudent(const QString &clientIdOrStudentId) {
+  QString sid = clientIdOrStudentId;
+  if (sid.contains(':')) sid = sid.section(':', 0, 0);
+  if (sid.isEmpty()) return false;
+  if (!m_ignoredStudentIds.contains(sid)) return false;
+  m_ignoredStudentIds.remove(sid);
+  for (auto it = m_clients.begin(); it != m_clients.end(); ++it) {
+    ClientInfo &info = it.value();
+    if (info.studentId == sid) {
+      info.ignored = false;
+      QString clientId = info.clientId.isEmpty() ? sid : info.clientId;
+      emit studentIgnoredChanged(clientId, false);
+    }
+  }
+  TEACHER_DEBUG << "Unignored student" << sid;
+  return true;
+}
+
+bool ClassServer::isStudentIgnored(const QString &clientIdOrStudentId) const {
+  QString sid = clientIdOrStudentId;
+  if (sid.contains(':')) sid = sid.section(':', 0, 0);
+  if (sid.isEmpty()) return false;
+  if (m_ignoredStudentIds.contains(sid)) return true;
+  // check connected clients
+  for (auto it = m_clients.constBegin(); it != m_clients.constEnd(); ++it) {
+    const ClientInfo &info = it.value();
+    if (info.studentId == sid && info.ignored) return true;
+  }
+  return false;
+}
+
+void ClassServer::setAllowPublicChat(bool allow) {
+  m_allowPublicChat = allow;
+  TEACHER_DEBUG << "setAllowPublicChat:" << allow;
+}
+
+void ClassServer::broadcastChat(const QString &from, const QString &message) {
+  QJsonObject data;
+  data["from"] = from;
+  data["message"] = message;
+  for (auto it = m_clients.begin(); it != m_clients.end(); ++it) {
+    ClientInfo &info = it.value();
+    if (!info.socket) continue;
+    if (info.signedIn) {
+      sendResponse(info.socket, "CHAT", data);
+    }
+  }
+  emit chatMessageReceived(from, message);
+  TEACHER_DEBUG << "Broadcast chat from" << from << ":" << message;
 }

@@ -21,7 +21,8 @@ ClassClient::~ClassClient() {
 }
 
 bool ClassClient::connectToServer(const QString &host, int port, const QString &password) {
-  if (m_state != ClientState::CS0_DISCONNECTED) {
+  // allow reconnect from error state or disconnected
+  if (m_state != ClientState::CS0_DISCONNECTED && m_state != ClientState::CS7_ERROR) {
     return false;
   }
 
@@ -145,16 +146,44 @@ void ClassClient::onDisconnected() {
 
 void ClassClient::onError(QAbstractSocket::SocketError error) {
   m_connectTimeoutTimer.stop();
-  qWarning() << "Socket error:" << m_socket.errorString();
-  
+  QString err = m_socket.errorString();
+  qWarning() << "Socket error:" << err;
+
+  // Ensure socket is aborted to allow a clean reconnect attempt
+  m_socket.abort();
+
+  // Preserve previous state to determine which failure signal to emit
+  ClientState prev = m_state;
   m_state = ClientState::CS7_ERROR;
   emit stateChanged(static_cast<int>(m_state));
-  emit authFailed(m_socket.errorString());
+
+  if (prev == ClientState::CS1_CONNECTING || prev == ClientState::CS2_CONNECTED || prev == ClientState::CS3_AUTHENTICATING) {
+    emit authFailed(err);
+  } else if (prev == ClientState::CS5_SIGNING_IN) {
+    emit signInFailed(err);
+  } else {
+    // Generic disconnect for other states
+    emit disconnected();
+  }
 }
 
 void ClassClient::onHeartbeatTimer() {
-  sendMessage("HEARTBEAT", {});
+  QJsonObject hb;
+  hb["handRaised"] = m_handRaised;
+  sendMessage("HEARTBEAT", hb);
 }
+
+void ClassClient::setHandRaised(bool raised) {
+  if (m_handRaised == raised) return;
+  m_handRaised = raised;
+  emit handStateChanged(m_handRaised);
+  // Send an immediate heartbeat so the teacher sees the change promptly
+  QJsonObject hb;
+  hb["handRaised"] = m_handRaised;
+  sendMessage("HEARTBEAT", hb);
+}
+
+bool ClassClient::isHandRaised() const { return m_handRaised; }
 
 void ClassClient::onConnectTimeout() {
   m_socket.abort();
@@ -210,13 +239,19 @@ void ClassClient::processMessage(const QByteArray &data) {
       STUDENT_DEBUG << "Sign in success, clientId:" << m_clientId;
     } else {
       QString reason = dataObj["reason"].toString("Unknown error");
-      m_state = ClientState::CS7_ERROR;
+      // Sign-in failed due to application-level reason (e.g., class not found or bad credentials).
+      // Keep authentication state so user can retry signing in without re-authenticating.
+      m_state = ClientState::CS4_AUTHENTICATED;
       emit stateChanged(static_cast<int>(m_state));
       emit signInFailed(reason);
       qWarning() << "Sign in failed:" << reason;
     }
   } else if (type == "HEARTBEAT") {
     // Do nothing, just acknowledge
+  } else if (type == "CHAT") {
+    QString from = dataObj["from"].toString();
+    QString msg = dataObj["message"].toString();
+    emit chatMessageReceived(from, msg);
   } else if (type == "DISCONNECT") {
     m_heartbeatTimer.stop();
     m_state = ClientState::CS0_DISCONNECTED;
@@ -225,7 +260,18 @@ void ClassClient::processMessage(const QByteArray &data) {
   } else if (type == "ERROR") {
     QString reason = dataObj["reason"].toString("Unknown error");
     qWarning() << "Server error:" << reason;
+  } else if (type == "SET_HAND") {
+    // Teacher instructs client to set hand state
+    bool hand = dataObj["handRaised"].toBool(false);
+    setHandRaised(hand);
   }
+}
+
+void ClassClient::sendChatMessage(const QString &message) {
+  QJsonObject data;
+  data["room"] = "public";
+  data["message"] = message;
+  sendMessage("CHAT", data);
 }
 
 void ClassClient::sendMessage(const QString &type, const QJsonObject &data) {

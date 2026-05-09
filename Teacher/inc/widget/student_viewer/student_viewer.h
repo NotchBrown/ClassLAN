@@ -9,6 +9,13 @@ class StudentViewer;
 QT_END_NAMESPACE
 
 class StudentMgmtService;
+class StudentCard;
+
+#include <QMap>
+#include <QListWidget>
+#include <QSet>
+#include <QPushButton>
+#include <QLabel>
 
 class StudentViewer final : public QWidget {
   Q_OBJECT
@@ -23,13 +30,46 @@ public:
   void setControlPanelVisible(bool visible);
   void setViewMode(ViewMode mode);
 
+  QStringList selectedStudentIds() const;
+
+signals:
+  void allowStudentHandChanged(bool allowed);
+  void showHandTipChanged(bool show);
+  void allowPublicChatChanged(bool allowed);
+
+public slots:
+  void onStudentHandStateChanged(const QString &clientId, bool raised);
+
+  void onStudentIgnoredChanged(const QString &clientId, bool ignored);
+
+public slots:
+  void onClientConnected(const QString &clientId);
+  void onClientDisconnected(const QString &clientId);
+  void onClearHandClicked();
+  void onKickClicked();
+
 private slots:
   void onRefreshClicked();
   void onSwitchViewClicked();
   void updateStudentView();
+  void onListSelectionChanged();
+
+signals:
+  void selectionChanged(const QStringList &selectedIds);
+  void clearHandRequested(const QStringList &selectedIds);
+  void kickRequested(const QStringList &selectedIds);
 
 private:
   std::unique_ptr<Ui::StudentViewer> ui;
   ViewMode m_currentViewMode = ViewMode::ThumbnailView;
   StudentMgmtService *m_service = nullptr;
+  QMap<QString, StudentCard *> m_cardMap;
+  QListWidget *m_listWidget = nullptr;
+  QSet<QString> m_onlineSet;
+  QSet<QString> m_handSet;
+  QSet<QString> m_ignoredSet;
+  QSet<QString> m_selectedSet;
+  QPushButton *m_btnClearHand = nullptr;
+  QPushButton *m_btnKick = nullptr;
+  QLabel *m_selectedLabel = nullptr;
 };

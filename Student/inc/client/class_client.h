@@ -31,10 +31,15 @@ public:
   bool connectToServer(const QString &host, int port, const QString &password);
   bool signIn(const StudentIdentity &identity);
   void disconnectFromServer();
+  void sendChatMessage(const QString &message);
   ClientState getState() const;
   QString getStateString() const;
   QString getConnectedClientId() const;
   QString getClassName() const;
+
+  // Hand-raise API
+  void setHandRaised(bool raised);
+  bool isHandRaised() const;
 
 signals:
   void stateChanged(int state);
@@ -44,6 +49,8 @@ signals:
   void signInFailed(const QString &reason);
   void disconnected();
   void heartbeatTimeout();
+  void handStateChanged(bool raised);
+  void chatMessageReceived(const QString &from, const QString &message);
 
 private slots:
   void onConnected();
@@ -76,6 +83,7 @@ private:
   static constexpr int kHeartbeatInterval = 10000;   // 10 seconds
   static constexpr int kHeartbeatTimeout = 30000;    // 30 seconds
   static constexpr int kConnectTimeout = 15000;      // 15 seconds
+  bool m_handRaised = false;
 };
 
 } // namespace student

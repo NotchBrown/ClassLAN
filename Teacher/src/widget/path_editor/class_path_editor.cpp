@@ -2,6 +2,7 @@
 
 #include "service/student_mgmt_service.h"
 #include "ui_class_path_editor.h"
+#include <QMdiSubWindow>
 
 ClassPathEditorWidget::ClassPathEditorWidget(StudentMgmtService *studentService, QWidget *parent)
     : QWidget(parent), ui(std::make_unique<Ui::PathEditorForm>()), m_service(studentService) {
@@ -84,11 +85,24 @@ void ClassPathEditorWidget::onApplyClicked() {
 
 void ClassPathEditorWidget::onOkClicked() {
   if (applyChanges()) {
-    close();
+    // If hosted in an MDI subwindow, close the subwindow to remove empty placeholder
+    if (auto *sub = qobject_cast<QMdiSubWindow *>(parentWidget())) {
+      sub->close();
+      sub->deleteLater();
+    } else {
+      close();
+    }
   }
 }
 
-void ClassPathEditorWidget::onExitClicked() { close(); }
+void ClassPathEditorWidget::onExitClicked() {
+  if (auto *sub = qobject_cast<QMdiSubWindow *>(parentWidget())) {
+    sub->close();
+    sub->deleteLater();
+  } else {
+    close();
+  }
+}
 
 bool ClassPathEditorWidget::applyChanges() {
   QStringList paths;

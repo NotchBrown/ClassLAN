@@ -5,6 +5,7 @@
 #include <QSettings>
 #include <QMessageBox>
 #include <QListWidgetItem>
+#include <QMdiSubWindow>
 
 SignInWidget::SignInWidget(student::ClassClient *client, const QString &sessionToken, QWidget *parent) :
   QWidget(parent),
@@ -66,6 +67,15 @@ void SignInWidget::onSignInClicked() {
 
   student::StudentIdentity identity = item->data(Qt::UserRole).value<student::StudentIdentity>();
 
+  // If client exists and is still connecting, inform the user
+  if (m_client) {
+    auto st = m_client->getState();
+    if (st == student::ClassClient::ClientState::CS1_CONNECTING) {
+      QMessageBox::information(this, "Connecting", "Client is still connecting to server. Please wait.");
+      return;
+    }
+  }
+
   setControlsEnabled(false);
   ui->progressBar->setVisible(true);
   updateStatus("Signing in...");
@@ -74,8 +84,15 @@ void SignInWidget::onSignInClicked() {
 }
 
 void SignInWidget::onCancelClicked() {
-  m_client->disconnectFromServer();
-  close();
+  if (m_client) {
+    m_client->disconnectFromServer();
+  }
+  if (auto *sub = qobject_cast<QMdiSubWindow *>(parentWidget())) {
+    sub->close();
+    sub->deleteLater();
+  } else {
+    close();
+  }
 }
 
 void SignInWidget::onClientStateChanged(int state) {
@@ -103,6 +120,13 @@ void SignInWidget::onSignInSuccess(const QString &clientId, const QString &class
   ui->progressBar->setVisible(false);
   QMessageBox::information(this, "Success", QString("Welcome, %1!\nClass: %2").arg(clientId, className));
   emit signedIn(clientId, className);
+  // Close the sign-in widget; if it is hosted in an MDI subwindow, close the subwindow too
+  if (auto *sub = qobject_cast<QMdiSubWindow *>(parentWidget())) {
+    sub->close();
+    sub->deleteLater();
+  } else {
+    close();
+  }
 }
 
 void SignInWidget::onSignInFailed(const QString &reason) {

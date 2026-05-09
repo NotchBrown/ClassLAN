@@ -4,6 +4,7 @@
 #include <QSettings>
 #include <QMessageBox>
 #include <QListWidgetItem>
+#include <QMdiSubWindow>
 
 SettingsWidget::SettingsWidget(QWidget *parent) :
   QWidget(parent),
@@ -260,6 +261,12 @@ void SettingsWidget::onOkClicked() {
   }
   emit saved();
   emit closed();
+  if (auto *sub = qobject_cast<QMdiSubWindow *>(parentWidget())) {
+    sub->close();
+    sub->deleteLater();
+  } else {
+    close();
+  }
 }
 
 void SettingsWidget::onCancelClicked() {
@@ -280,6 +287,12 @@ void SettingsWidget::onCancelClicked() {
   
   m_modified = false;
   emit cancelled();
+  if (auto *sub = qobject_cast<QMdiSubWindow *>(parentWidget())) {
+    sub->close();
+    sub->deleteLater();
+  } else {
+    close();
+  }
 }
 
 void SettingsWidget::clearFields() {

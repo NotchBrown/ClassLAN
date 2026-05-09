@@ -4,12 +4,48 @@
 #include "service/student_mgmt_service.h"
 #include <QListWidget>
 #include <QListWidgetItem>
+#include <QGridLayout>
+#include <QVBoxLayout>
+#include <QPushButton>
+#include <QLabel>
+#include <QAbstractItemView>
 
 StudentViewer::StudentViewer(StudentMgmtService *service, QWidget *parent)
     : QWidget(parent), ui(std::make_unique<Ui::StudentViewer>()), m_service(service) {
   ui->setupUi(this);
 
   ui->controlPanel->setVisible(true);
+
+  if (m_service) {
+    connect(m_service, &StudentMgmtService::dataRefreshed, this, &StudentViewer::updateStudentView);
+  }
+
+  // Wire control panel checkboxes
+  if (ui->controlPanel->findChild<QCheckBox *>("chkAllowHand")) {
+    connect(ui->chkAllowHand, &QCheckBox::toggled, this, &StudentViewer::allowStudentHandChanged);
+  }
+  if (ui->controlPanel->findChild<QCheckBox *>("chkHandTip")) {
+    connect(ui->chkHandTip, &QCheckBox::toggled, this, &StudentViewer::showHandTipChanged);
+  }
+  QCheckBox *chkAllowChat = ui->controlPanel->findChild<QCheckBox *>("chkAllowChat");
+  if (chkAllowChat) {
+    connect(chkAllowChat, &QCheckBox::toggled, this, &StudentViewer::allowPublicChatChanged);
+  }
+
+  // Add student control buttons
+  m_selectedLabel = new QLabel("Selected: 0", this);
+  m_btnClearHand = new QPushButton("Clear Hand", this);
+  m_btnKick = new QPushButton("Kick", this);
+  m_btnClearHand->setEnabled(false);
+  m_btnKick->setEnabled(false);
+  ui->studentControlLayout->addWidget(m_selectedLabel);
+  ui->studentControlLayout->addWidget(m_btnClearHand);
+  ui->studentControlLayout->addWidget(m_btnKick);
+
+  connect(m_btnClearHand, &QPushButton::clicked, this, &StudentViewer::onClearHandClicked);
+  connect(m_btnKick, &QPushButton::clicked, this, &StudentViewer::onKickClicked);
+
+  ui->studentContainer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
   connect(ui->btnRefresh, &QPushButton::clicked, this, &StudentViewer::onRefreshClicked);
   connect(ui->btnSwitchView, &QPushButton::clicked, this, &StudentViewer::onSwitchViewClicked);
@@ -54,6 +90,10 @@ void StudentViewer::updateStudentView() {
     delete layout;
   }
 
+  // Clear cached mappings
+  m_cardMap.clear();
+  m_listWidget = nullptr;
+
   if (!m_service) {
     return;
   }
@@ -83,19 +123,51 @@ void StudentViewer::updateStudentView() {
   // Create layout based on view mode
   if (m_currentViewMode == ViewMode::ThumbnailView) {
     auto *gridLayout = new QGridLayout(ui->studentContainer);
-    gridLayout->setSpacing(10);
-    gridLayout->setContentsMargins(10, 10, 10, 10);
+    gridLayout->setSpacing(3);
+    gridLayout->setContentsMargins(2, 2, 2, 2);
+
+    int maxCols = 4;
+    for (int ci = 0; ci < maxCols; ++ci) {
+      gridLayout->setColumnStretch(ci, 1);
+    }
 
     int row = 0;
     int col = 0;
-    int maxCols = 4;
 
     for (const teacher::StudentRecord &student : allStudents) {
       auto *card = new StudentCard();
       card->setStudentName(student.name);
       card->setStudentId(student.studentId);
-      card->setStatus("Offline");
+      QString status = m_onlineSet.contains(student.studentId) ? "Online" : "Offline";
+      if (m_handSet.contains(student.studentId)) status += " (Hand)";
+      if (m_ignoredSet.contains(student.studentId)) status += " (Ignored)";
+      card->setStatus(status);
+      card->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
       gridLayout->addWidget(card, row, col);
+
+      // Track card by studentId for status updates
+      m_cardMap.insert(student.studentId, card);
+
+      connect(card, &StudentCard::clicked, this, [this](const QString &sid){
+        // single-select behavior: select only clicked card
+        m_selectedSet.clear();
+        m_selectedSet.insert(sid);
+        // update visuals
+        for (auto it = m_cardMap.constBegin(); it != m_cardMap.constEnd(); ++it) {
+          it.value()->setSelected(it.key() == sid);
+        }
+        // sync list selection if present
+        if (m_listWidget) {
+          for (int i = 0; i < m_listWidget->count(); ++i) {
+            QListWidgetItem *it = m_listWidget->item(i);
+            if (it) it->setSelected(it->data(Qt::UserRole).toString() == sid);
+          }
+        }
+        m_selectedLabel->setText(QString("Selected: %1").arg(m_selectedSet.size()));
+        m_btnClearHand->setEnabled(!m_selectedSet.isEmpty());
+        m_btnKick->setEnabled(!m_selectedSet.isEmpty());
+        emit selectionChanged(m_selectedSet.values());
+      });
 
       col++;
       if (col >= maxCols) {
@@ -105,18 +177,215 @@ void StudentViewer::updateStudentView() {
     }
   } else {
     auto *listWidget = new QListWidget(ui->studentContainer);
+    listWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    listWidget->setSelectionMode(QAbstractItemView::ExtendedSelection);
     auto *vLayout = new QVBoxLayout(ui->studentContainer);
-    vLayout->setSpacing(0);
-    vLayout->setContentsMargins(0, 0, 0, 0);
+    vLayout->setSpacing(3);
+    vLayout->setContentsMargins(2, 2, 2, 2);
     vLayout->addWidget(listWidget);
 
+    // Keep reference for status updates
+    m_listWidget = listWidget;
+    connect(listWidget, &QListWidget::itemSelectionChanged, this, &StudentViewer::onListSelectionChanged);
+
     for (const teacher::StudentRecord &student : allStudents) {
-      QString itemText = QString("[%1] %2 - Offline")
+      QString status = m_onlineSet.contains(student.studentId) ? "Online" : "Offline";
+      if (m_handSet.contains(student.studentId)) status += " (Hand)";
+      if (m_ignoredSet.contains(student.studentId)) status += " (Ignored)";
+      QString itemText = QString("[%1] %2 - %3")
         .arg(student.studentId)
-        .arg(student.name);
+        .arg(student.name)
+        .arg(status);
       auto *item = new QListWidgetItem(itemText);
       item->setData(Qt::UserRole, student.studentId);
       listWidget->addItem(item);
+      // restore selection if present
+      if (m_selectedSet.contains(student.studentId)) {
+        item->setSelected(true);
+      }
+    }
+  }
+
+  ui->studentContainer->updateGeometry();
+}
+
+void StudentViewer::onClientConnected(const QString &clientId) {
+  const QString studentId = clientId.section(':', 0, 0);
+  if (studentId.isEmpty()) return;
+  m_onlineSet.insert(studentId);
+
+  if (m_cardMap.contains(studentId)) {
+    StudentCard *card = m_cardMap.value(studentId);
+    if (card) {
+      QString status = m_ignoredSet.contains(studentId) ? QString("Online (Ignored)") : QString("Online");
+      card->setStatus(status);
+    }
+    return;
+  }
+
+  if (m_listWidget) {
+    for (int i = 0; i < m_listWidget->count(); ++i) {
+      QListWidgetItem *it = m_listWidget->item(i);
+      if (it && it->data(Qt::UserRole).toString() == studentId) {
+        QString base = it->text();
+        if (base.contains("-")) base = base.section('-', 0, 0).trimmed();
+        QString status = m_ignoredSet.contains(studentId) ? QString("Online (Ignored)") : QString("Online");
+        it->setText(base + " - " + status);
+        break;
+      }
+    }
+  }
+}
+
+void StudentViewer::onClientDisconnected(const QString &clientId) {
+  const QString studentId = clientId.section(':', 0, 0);
+  if (studentId.isEmpty()) return;
+  m_onlineSet.remove(studentId);
+
+  if (m_cardMap.contains(studentId)) {
+    StudentCard *card = m_cardMap.value(studentId);
+    if (card) {
+      QString status = m_ignoredSet.contains(studentId) ? QString("Offline (Ignored)") : QString("Offline");
+      card->setStatus(status);
+    }
+    return;
+  }
+  if (m_listWidget) {
+    for (int i = 0; i < m_listWidget->count(); ++i) {
+      QListWidgetItem *it = m_listWidget->item(i);
+      if (it && it->data(Qt::UserRole).toString() == studentId) {
+        QString base = it->text();
+        if (base.contains("-")) base = base.section('-', 0, 0).trimmed();
+        it->setText(base + " - Offline");
+        break;
+      }
+    }
+  }
+}
+
+void StudentViewer::onStudentHandStateChanged(const QString &clientId, bool raised) {
+  const QString studentId = clientId.section(':', 0, 0);
+  if (studentId.isEmpty()) return;
+
+  // track hand state
+  if (raised) m_handSet.insert(studentId); else m_handSet.remove(studentId);
+
+  // Update card if present
+  if (m_cardMap.contains(studentId)) {
+    StudentCard *card = m_cardMap.value(studentId);
+    if (card) {
+        QString status = m_onlineSet.contains(studentId) ? "Online" : "Offline";
+        if (raised) status += " (Hand)";
+        if (m_ignoredSet.contains(studentId)) status += " (Ignored)";
+        card->setStatus(status);
+      }
+    return;
+  }
+
+  if (m_listWidget) {
+    for (int i = 0; i < m_listWidget->count(); ++i) {
+      QListWidgetItem *it = m_listWidget->item(i);
+      if (it && it->data(Qt::UserRole).toString() == studentId) {
+        QString base = it->text();
+        if (base.contains("-")) base = base.section('-', 0, 0).trimmed();
+        base = base + QString(" - %1").arg(m_onlineSet.contains(studentId) ? "Online" : "Offline");
+        if (m_handSet.contains(studentId)) base += " (Hand)";
+        if (m_ignoredSet.contains(studentId)) base += " (Ignored)";
+        it->setText(base);
+        break;
+      }
+    }
+  }
+}
+
+QStringList StudentViewer::selectedStudentIds() const {
+  return m_selectedSet.values();
+}
+
+void StudentViewer::onListSelectionChanged() {
+  if (!m_listWidget) return;
+  m_selectedSet.clear();
+  for (QListWidgetItem *it : m_listWidget->selectedItems()) {
+    if (it) m_selectedSet.insert(it->data(Qt::UserRole).toString());
+  }
+
+  // update thumbnail visuals
+  for (auto it = m_cardMap.constBegin(); it != m_cardMap.constEnd(); ++it) {
+    it.value()->setSelected(m_selectedSet.contains(it.key()));
+  }
+
+  m_selectedLabel->setText(QString("Selected: %1").arg(m_selectedSet.size()));
+  m_btnClearHand->setEnabled(!m_selectedSet.isEmpty());
+  m_btnKick->setEnabled(!m_selectedSet.isEmpty());
+  emit selectionChanged(m_selectedSet.values());
+}
+
+void StudentViewer::onClearHandClicked() {
+  QStringList ids = selectedStudentIds();
+  if (ids.isEmpty()) return;
+  for (const QString &sid : ids) {
+    m_handSet.remove(sid);
+    // update card if present
+    if (m_cardMap.contains(sid)) {
+      StudentCard *card = m_cardMap.value(sid);
+      if (card) {
+        QString status = m_onlineSet.contains(sid) ? "Online" : "Offline";
+        card->setStatus(status);
+      }
+    }
+        if (m_listWidget) {
+      for (int i = 0; i < m_listWidget->count(); ++i) {
+        QListWidgetItem *it = m_listWidget->item(i);
+        if (it && it->data(Qt::UserRole).toString() == sid) {
+          QString base = it->text();
+          if (base.contains("-")) base = base.section('-', 0, 0).trimmed();
+          QString status = m_onlineSet.contains(sid) ? "Online" : "Offline";
+          if (m_ignoredSet.contains(sid)) status += " (Ignored)";
+          it->setText(base + " - " + status);
+          break;
+        }
+      }
+    }
+  }
+  emit clearHandRequested(ids);
+}
+
+void StudentViewer::onKickClicked() {
+  QStringList ids = selectedStudentIds();
+  if (ids.isEmpty()) return;
+  emit kickRequested(ids);
+}
+
+void StudentViewer::onStudentIgnoredChanged(const QString &clientId, bool ignored) {
+  const QString studentId = clientId.section(':', 0, 0);
+  if (studentId.isEmpty()) return;
+
+  if (ignored) m_ignoredSet.insert(studentId); else m_ignoredSet.remove(studentId);
+
+  // Update card if present
+  if (m_cardMap.contains(studentId)) {
+    StudentCard *card = m_cardMap.value(studentId);
+    if (card) {
+      QString status = m_onlineSet.contains(studentId) ? "Online" : "Offline";
+      if (m_handSet.contains(studentId)) status += " (Hand)";
+      if (m_ignoredSet.contains(studentId)) status += " (Ignored)";
+      card->setStatus(status);
+    }
+    return;
+  }
+
+  if (m_listWidget) {
+    for (int i = 0; i < m_listWidget->count(); ++i) {
+      QListWidgetItem *it = m_listWidget->item(i);
+      if (it && it->data(Qt::UserRole).toString() == studentId) {
+        QString base = it->text();
+        if (base.contains("-")) base = base.section('-', 0, 0).trimmed();
+        QString status = m_onlineSet.contains(studentId) ? "Online" : "Offline";
+        if (m_handSet.contains(studentId)) status += " (Hand)";
+        if (m_ignoredSet.contains(studentId)) status += " (Ignored)";
+        it->setText(base + " - " + status);
+        break;
+      }
     }
   }
 }
