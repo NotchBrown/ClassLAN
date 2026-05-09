@@ -1,9 +1,5 @@
 
 
-Based on the code map and my analysis of the project structure, here's a comprehensive README for this project:
-
----
-
 # ClassLAN
 
 一个面向计算机课堂的局域网屏幕广播与教学管控系统。
@@ -15,6 +11,7 @@ ClassLAN 是一个用于计算机课堂教学的局域网系统，支持教师�
 ## 功能特性
 
 ### 教师端 (Teacher)
+
 - **课堂管理**：创建、管理班级和学生
 - **远程控制**：开启/结束课堂，远程控制学生屏幕
 - **学生查看**：缩略图/列表视图查看学生屏幕
@@ -23,6 +20,7 @@ ClassLAN 是一个用于计算机课堂教学的局域网系统，支持教师�
 - **数据库管理**：支持多班级数据库，CSV 导入导出
 
 ### 学生端 (Student)
+
 - **连接课堂**：通过口令连接教师服务器
 - **签到验证**：两步验证机制（口令+签到）
 - **屏幕广播**：接收教师屏幕广播
@@ -100,7 +98,3 @@ ClassLAN 是一个用于计算机课堂教学的局域网系统，支持教师�
 ## 许可证
 
 本项目仅供学习交流使用，请勿用于商业目的。
-
----
-
-This README provides a clear overview of the ClassLAN classroom management system, its architecture, build instructions, and usage. Since the project appears to be primarily in Chinese (based on the namespace `student`/`teacher` and Chinese UI labels), I've documented it in Chinese as default.
