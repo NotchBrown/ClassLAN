@@ -8,9 +8,25 @@
 #include "client/class_client.h"
 #include <QCloseEvent>
 #include <QMessageBox>
+#include <QHostAddress>
+#include <QNetworkInterface>
+#include <QLabel>
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_unique<Ui::MainWindow>()) {
   ui->setupUi(this);
+
+  // Setup status bar
+  m_statusBarLeft = new QLabel(this);
+  m_statusBarRight = new QLabel(this);
+  m_statusBarRight->setAlignment(Qt::AlignRight);
+  
+  statusBar()->addWidget(m_statusBarLeft);
+  statusBar()->addPermanentWidget(m_statusBarRight);
+  
+  // Get local IP address
+  QString ipAddress = getLocalIpAddress();
+  m_statusBarRight->setText(QString("%1 | Offline").arg(ipAddress));
+  m_statusBarLeft->setText("Ready");
 
   connect(ui->actionConnect, &QAction::triggered, this, &MainWindow::onConnectTriggered);
 
@@ -181,8 +197,9 @@ void MainWindow::openAbout() {
     auto *subWindow = ui->mdiArea->addSubWindow(m_aboutWidget);
     subWindow->setWindowTitle("About");
     m_aboutWidget->setContentsMargins(2, 2, 2, 2);
-    subWindow->resize(m_aboutWidget->size());
-    subWindow->setFixedSize(m_aboutWidget->size());
+    // Use fixed size from UI file
+    subWindow->resize(300, 200);
+    subWindow->setFixedSize(300, 200);
     subWindow->setWindowFlags(subWindow->windowFlags() & ~Qt::WindowMaximizeButtonHint);
     m_aboutWidget->show();
     ui->mdiArea->setActiveSubWindow(subWindow);
@@ -198,6 +215,23 @@ void MainWindow::openAbout() {
 
 void MainWindow::openQtAbout() {
   QMessageBox::aboutQt(this);
+}
+
+QString MainWindow::getLocalIpAddress() {
+  QString ipAddress;
+  QList<QHostAddress> ipAddressesList = QNetworkInterface::allAddresses();
+  // Find the first non-loopback IPv4 address
+  for (const QHostAddress &entry : ipAddressesList) {
+    if (entry != QHostAddress::LocalHost && entry.toIPv4Address()) {
+      ipAddress = entry.toString();
+      break;
+    }
+  }
+  // Fallback to localhost if no other address found
+  if (ipAddress.isEmpty()) {
+    ipAddress = QHostAddress(QHostAddress::LocalHost).toString();
+  }
+  return ipAddress;
 }
 
 void MainWindow::closeConnectWidgets() {

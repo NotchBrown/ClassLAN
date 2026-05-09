@@ -13,6 +13,8 @@
 #include "service/student_mgmt_service.h"
 #include "server/class_server.h"
 #include <QSettings>
+#include <QHostAddress>
+#include <QNetworkInterface>
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_unique<Ui::MainWindow>()) {
   ui->setupUi(this);
@@ -24,6 +26,19 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   m_defaultPort = settings.value("defaultPort", 8888).toInt();
 
   setupViewMenu();
+
+  // Setup status bar
+  m_statusBarLeft = new QLabel(this);
+  m_statusBarRight = new QLabel(this);
+  m_statusBarRight->setAlignment(Qt::AlignRight);
+  
+  statusBar()->addWidget(m_statusBarLeft);
+  statusBar()->addPermanentWidget(m_statusBarRight);
+  
+  // Get local IP address
+  QString ipAddress = getLocalIpAddress();
+  m_statusBarRight->setText(QString("%1 | Idle").arg(ipAddress));
+  m_statusBarLeft->setText("Ready");
 
   connect(ui->actionManage_2, &QAction::triggered, this, &MainWindow::openClassManager);
   connect(ui->actionPath_Editor, &QAction::triggered, this, &MainWindow::openPathEditor);
@@ -61,7 +76,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   connect(ui->actionWindowTile, &QAction::triggered, this, &MainWindow::onWindowTile);
   connect(ui->actionWindowCloseAll, &QAction::triggered, this, &MainWindow::onWindowCloseAll);
   connect(&m_studentService, &StudentMgmtService::activeDatabaseChanged, this, [this](const QString &dbPath) {
-    statusBar()->showMessage(QString("Active SQL: %1").arg(dbPath));
+    m_statusBarLeft->setText(QString("Active SQL: %1").arg(dbPath));
   });
   connect(&m_studentService, &StudentMgmtService::errorOccurred, this, &MainWindow::onServiceError);
   connect(ui->mdiArea, &QMdiArea::subWindowActivated, this, &MainWindow::updateWindowMenu);
@@ -74,7 +89,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
 
   updateWindowMenu();
 
-  statusBar()->showMessage(QString("Active SQL: %1").arg(m_studentService.activeDatabasePath()));
+  m_statusBarLeft->setText(QString("Active SQL: %1").arg(m_studentService.activeDatabasePath()));
 }
 
 void MainWindow::openTeacherChat() {
@@ -534,8 +549,9 @@ void MainWindow::openAbout() {
     auto *subWindow = ui->mdiArea->addSubWindow(m_aboutWidget);
     subWindow->setWindowTitle("About");
     m_aboutWidget->setContentsMargins(2, 2, 2, 2);
-    subWindow->resize(m_aboutWidget->size());
-    subWindow->setFixedSize(m_aboutWidget->size());
+    // Use fixed size from UI file
+    subWindow->resize(300, 200);
+    subWindow->setFixedSize(300, 200);
     subWindow->setWindowFlags(subWindow->windowFlags() & ~Qt::WindowMaximizeButtonHint);
     m_aboutWidget->show();
     ui->mdiArea->setActiveSubWindow(subWindow);
@@ -551,4 +567,21 @@ void MainWindow::openAbout() {
 
 void MainWindow::openQtAbout() {
   QMessageBox::aboutQt(this);
+}
+
+QString MainWindow::getLocalIpAddress() {
+  QString ipAddress;
+  QList<QHostAddress> ipAddressesList = QNetworkInterface::allAddresses();
+  // Find the first non-loopback IPv4 address
+  for (const QHostAddress &entry : ipAddressesList) {
+    if (entry != QHostAddress::LocalHost && entry.toIPv4Address()) {
+      ipAddress = entry.toString();
+      break;
+    }
+  }
+  // Fallback to localhost if no other address found
+  if (ipAddress.isEmpty()) {
+    ipAddress = QHostAddress(QHostAddress::LocalHost).toString();
+  }
+  return ipAddress;
 }

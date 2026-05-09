@@ -17,6 +17,7 @@ class ConnectWidget;
 class SignInWidget;
 class ChatWidget;
 class AboutWidget;
+class QLabel;
 
 class MainWindow final : public QMainWindow {
   Q_OBJECT
@@ -52,6 +53,7 @@ private:
   void activateOrAddSubWindow(QWidget *widget, const QString &title);
   void closeConnectWidgets();
   void closeSubWindowForWidget(QWidget *widget);
+  QString getLocalIpAddress();
 
   std::unique_ptr<Ui::MainWindow> ui;
   SettingsWidget *m_settingsWidget = nullptr;
@@ -65,6 +67,10 @@ private:
     QAction *m_actionChat = nullptr;
     ChatWidget *m_chatWidget = nullptr;
     AboutWidget *m_aboutWidget = nullptr;
+  
+  // Status bar widgets
+  QLabel *m_statusBarLeft = nullptr;
+  QLabel *m_statusBarRight = nullptr;
 protected:
   void closeEvent(QCloseEvent *event) override;
 };

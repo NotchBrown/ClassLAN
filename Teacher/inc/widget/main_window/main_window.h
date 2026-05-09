@@ -21,6 +21,7 @@ class ClassServer;
 class ClassSettingsDialog;
 class TeacherChatWidget;
 class AboutWidget;
+class QLabel;
 
 class MainWindow final : public QMainWindow {
   Q_OBJECT
@@ -58,6 +59,7 @@ private:
   void activateOrAddSubWindow(QWidget *widget, const QString &title);
   void closeSubWindowForWidget(QWidget *widget);
   void setupViewMenu();
+  QString getLocalIpAddress();
 
   std::unique_ptr<Ui::MainWindow> ui;
   StudentMgmtService m_studentService;
@@ -76,4 +78,8 @@ private:
   bool m_allowStudentHand = false;
   bool m_showHandTip = false;
   bool m_allowPublicChat = false;
+  
+  // Status bar widgets
+  QLabel *m_statusBarLeft = nullptr;
+  QLabel *m_statusBarRight = nullptr;
 };
