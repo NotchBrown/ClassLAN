@@ -74,20 +74,6 @@ ClassLAN 是一个用于计算机课堂教学的局域网系统，支持教师�
 
 ## 构建方法
 
-### Linux/macOS
-
-```bash
-# 构建教师端
-cd Teacher
-mkdir build && cd build
-cmake .. && make
-
-# 构建学生端
-cd Student
-mkdir build && cd build
-cmake .. && make
-```
-
 ### Windows
 
 ```powershell
