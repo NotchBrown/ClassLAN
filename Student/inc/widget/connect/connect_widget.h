@@ -17,6 +17,7 @@ class ConnectWidget : public QWidget {
 public:
   explicit ConnectWidget(student::ClassClient *client, QWidget *parent = nullptr);
   ~ConnectWidget() override;
+  void resetClient(student::ClassClient *client);
 
 signals:
   void connected(const QString &sessionToken);

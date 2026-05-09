@@ -25,6 +25,22 @@ ConnectWidget::ConnectWidget(student::ClassClient *client, QWidget *parent) :
 
 ConnectWidget::~ConnectWidget() = default;
 
+void ConnectWidget::resetClient(student::ClassClient *client) {
+  m_client = client;
+  
+  if (m_client) {
+    connect(m_client, &student::ClassClient::stateChanged, this, &ConnectWidget::onClientStateChanged);
+    connect(m_client, &student::ClassClient::authSuccess, this, &ConnectWidget::onAuthSuccess);
+    connect(m_client, &student::ClassClient::authFailed, this, &ConnectWidget::onAuthFailed);
+    connect(m_client, &student::ClassClient::disconnected, this, &ConnectWidget::onDisconnected);
+  }
+  
+  // Reset UI state
+  ui->progressBar->setVisible(false);
+  setControlsEnabled(true);
+  updateStatus("Ready");
+}
+
 void ConnectWidget::onConnectClicked() {
   QString host = ui->ipLineEdit->text().trimmed();
   QString portStr = ui->portLineEdit->text().trimmed();

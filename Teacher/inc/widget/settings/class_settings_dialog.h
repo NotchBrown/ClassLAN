@@ -17,6 +17,9 @@ public:
   bool showHandTip() const;
   bool allowPublicChat() const;
 
+protected:
+  void accept() override;
+
 private:
   std::unique_ptr<Ui::ClassSettingsDialog> ui;
 };

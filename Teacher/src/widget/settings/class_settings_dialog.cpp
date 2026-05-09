@@ -24,3 +24,13 @@ void ClassSettingsDialog::setDefaults(bool allowHand, bool showHandTip, bool all
 bool ClassSettingsDialog::allowStudentHand() const { return ui->chkAllowHand->isChecked(); }
 bool ClassSettingsDialog::showHandTip() const { return ui->chkHandTip->isChecked(); }
 bool ClassSettingsDialog::allowPublicChat() const { return ui->chkAllowChat->isChecked(); }
+
+void ClassSettingsDialog::accept() {
+  // Save settings to system
+  QSettings settings("ClassLAN", "Teacher");
+  settings.setValue("ClassDefaults/allowStudentHand", allowStudentHand());
+  settings.setValue("ClassDefaults/showHandTip", showHandTip());
+  settings.setValue("ClassDefaults/allowPublicChat", allowPublicChat());
+  
+  QDialog::accept();
+}

@@ -20,16 +20,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   }
 
   connect(ui->actionExit, &QAction::triggered, this, &MainWindow::onExitTriggered);
-  // Add Help menu with About actions
-  QMenu *helpMenu = new QMenu("Help", this);
-  QAction *actionAbout = new QAction("About", this);
-  actionAbout->setObjectName("actionAbout");
-  helpMenu->addAction(actionAbout);
-  QAction *actionAboutQt = new QAction("About Qt", this);
-  actionAboutQt->setObjectName("actionAboutQt");
-  helpMenu->addAction(actionAboutQt);
-  ui->menuBar->addMenu(helpMenu);
-  connect(actionAbout, &QAction::triggered, this, &MainWindow::openAbout);
+  // Connect Help menu actions from UI file
+  QAction *actionAbout = ui->actionAbout;
+  if (actionAbout) {
+    connect(actionAbout, &QAction::triggered, this, &MainWindow::openAbout);
+  }
+  QAction *actionAboutQt = ui->menuHelp->addAction("About Qt");
   connect(actionAboutQt, &QAction::triggered, this, &MainWindow::openQtAbout);
   connect(ui->actionWindowCascade, &QAction::triggered, this, &MainWindow::onWindowCascade);
   connect(ui->actionWindowTile, &QAction::triggered, this, &MainWindow::onWindowTile);
@@ -69,8 +65,10 @@ void MainWindow::onConnectTriggered() {
   }
 
   // Not connected, show connect widget
+  // Always create new client when connecting (handles retry after failure)
+  m_client = std::make_unique<student::ClassClient>(this);
+  
   if (!m_connectWidget) {
-    m_client = std::make_unique<student::ClassClient>(this);
     m_connectWidget = new ConnectWidget(m_client.get(), this);
     activateOrAddSubWindow(m_connectWidget, "Connect");
     connect(m_connectWidget, &ConnectWidget::connected, this, &MainWindow::onConnected);
@@ -83,6 +81,8 @@ void MainWindow::onConnectTriggered() {
     return;
   }
 
+  // Reuse existing widget but connect to new client
+  m_connectWidget->resetClient(m_client.get());
   activateOrAddSubWindow(m_connectWidget, "Connect");
 }
 
@@ -227,7 +227,11 @@ void MainWindow::onConnected(const QString &sessionToken) {
 }
 
 void MainWindow::onConnectionFailed(const QString &reason) {
-  // Keep connect widget open for retry
+  // Destroy connect widget so a new one is created on retry
+  if (m_connectWidget) {
+    closeSubWindowForWidget(m_connectWidget);
+    m_connectWidget = nullptr;
+  }
   m_client.reset();
 }
 
