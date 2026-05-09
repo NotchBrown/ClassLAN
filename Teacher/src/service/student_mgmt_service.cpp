@@ -144,6 +144,31 @@ QStringList StudentMgmtService::groupNames(QString *error) const {
   return result;
 }
 
+QStringList StudentMgmtService::classNames(const QString &groupName, QString *error) const {
+  QStringList result;
+  if (groupName.trimmed().isEmpty()) {
+    return result;
+  }
+
+  // Aggregate classes for the given group across all database paths
+  for (const QString &dbPath : m_databasePaths) {
+    if (!m_index.contains(dbPath)) continue;
+    const GroupClassIndex &groupIndex = m_index.value(dbPath);
+    if (!groupIndex.contains(groupName)) continue;
+    const QStringList &classes = groupIndex.value(groupName);
+    for (const QString &c : classes) {
+      if (!result.contains(c)) {
+        result.push_back(c);
+      }
+    }
+  }
+
+  std::sort(result.begin(), result.end(), [](const QString &a, const QString &b) {
+    return a.compare(b, Qt::CaseInsensitive) < 0;
+  });
+  return result;
+}
+
 QList<teacher::StudentRecord> StudentMgmtService::students(const QString &groupName, const QString &className,
                                                            QString *error) const {
   QList<teacher::StudentRecord> result;
