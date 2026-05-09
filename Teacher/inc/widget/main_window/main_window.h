@@ -53,6 +53,7 @@ private slots:
 
 private:
   void activateOrAddSubWindow(QWidget *widget, const QString &title);
+  void closeSubWindowForWidget(QWidget *widget);
   void setupViewMenu();
 
   std::unique_ptr<Ui::MainWindow> ui;
@@ -64,6 +65,7 @@ private:
   StudentViewer *m_studentViewerWidget = nullptr;
   TeacherChatWidget *m_teacherChatWidget = nullptr;
   ClassSettingsDialog *m_classSettingsWidget = nullptr;
+  StartClassDialog *m_startClassDialog = nullptr;
   QList<QPair<QString, QString>> m_chatBuffer;
   QMenu *m_viewMenu = nullptr;
   int m_defaultPort = 8888;

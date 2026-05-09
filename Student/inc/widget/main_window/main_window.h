@@ -40,6 +40,7 @@ private slots:
   void onSignedIn(const QString &clientId, const QString &className);
   void onSignInFailed(const QString &reason);
   void onDisconnected();
+  void onServerInitiatedDisconnect(const QString &reason);
     void onRaiseHandTriggered();
     void onLowerHandTriggered();
     void onClientHandStateChanged(bool raised);

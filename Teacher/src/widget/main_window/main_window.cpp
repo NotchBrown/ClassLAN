@@ -198,48 +198,56 @@ void MainWindow::onStartClassTriggered() {
     return;
   }
 
-  StartClassDialog dialog(&m_studentService, this);
-  dialog.setDefaultPort(m_defaultPort);
+  // Use MDI StartClassDialog instead of modal exec
+  if (!m_startClassDialog) {
+    m_startClassDialog = new StartClassDialog(&m_studentService, this);
+    m_startClassDialog->setDefaultPort(m_defaultPort);
+    activateOrAddSubWindow(m_startClassDialog, "Start Class");
+    connect(m_startClassDialog, &QObject::destroyed, this, [this]() { m_startClassDialog = nullptr; });
 
-  if (dialog.exec() == QDialog::Accepted) {
-    StartClassDialog::StartClassConfig config = dialog.getConfig();
-    
-    if (config.groupName.isEmpty()) {
-      QMessageBox::warning(this, "Start Class", "Please select a group");
-      return;
-    }
-    
-    if (config.port <= 0 || config.port > 65535) {
-      QMessageBox::warning(this, "Start Class", "Invalid port number");
-      return;
-    }
-    
-    if (config.password.isEmpty()) {
-      QMessageBox::warning(this, "Start Class", "Please set a password");
-      return;
-    }
-
-    // Load defaults and copy them into runtime settings before starting
-    QSettings defaults("ClassLAN", "Teacher");
-    m_allowStudentHand = defaults.value("ClassDefaults/allowStudentHand", m_allowStudentHand).toBool();
-    m_showHandTip = defaults.value("ClassDefaults/showHandTip", m_showHandTip).toBool();
-    m_allowPublicChat = defaults.value("ClassDefaults/allowPublicChat", m_allowPublicChat).toBool();
-
-    if (m_classServer->startServer(config.port, config.password, config.groupName)) {
-      statusBar()->showMessage(QString("Class started: %1 on port %2").arg(config.groupName).arg(config.port));
-      // Automatically open the Student Viewer when a class starts
-      openStudentViewer();
-      // Apply runtime settings to server and viewer
-      if (m_classServer) m_classServer->setAllowPublicChat(m_allowPublicChat);
-      if (m_studentViewerWidget) {
-        m_studentViewerWidget->setAllowStudentHand(m_allowStudentHand);
-        m_studentViewerWidget->setShowHandTip(m_showHandTip);
-        m_studentViewerWidget->setAllowPublicChat(m_allowPublicChat);
+    // When the user accepts, validate and start the server, then close the MDI child
+    connect(m_startClassDialog, &QDialog::accepted, this, [this]() {
+      if (!m_startClassDialog) return;
+      StartClassDialog::StartClassConfig config = m_startClassDialog->getConfig();
+      if (config.groupName.isEmpty()) {
+        QMessageBox::warning(this, "Start Class", "Please select a group");
+        return;
       }
-    } else {
-      QMessageBox::warning(this, "Start Class", "Failed to start server");
-    }
+      if (config.port <= 0 || config.port > 65535) {
+        QMessageBox::warning(this, "Start Class", "Invalid port number");
+        return;
+      }
+      if (config.password.isEmpty()) {
+        QMessageBox::warning(this, "Start Class", "Please set a password");
+        return;
+      }
+
+      // Load defaults and copy them into runtime settings before starting
+      QSettings defaults("ClassLAN", "Teacher");
+      m_allowStudentHand = defaults.value("ClassDefaults/allowStudentHand", m_allowStudentHand).toBool();
+      m_showHandTip = defaults.value("ClassDefaults/showHandTip", m_showHandTip).toBool();
+      m_allowPublicChat = defaults.value("ClassDefaults/allowPublicChat", m_allowPublicChat).toBool();
+
+      if (m_classServer->startServer(config.port, config.password, config.groupName)) {
+        statusBar()->showMessage(QString("Class started: %1 on port %2").arg(config.groupName).arg(config.port));
+        // Automatically open the Student Viewer when a class starts
+        openStudentViewer();
+        // Apply runtime settings to server and viewer
+        if (m_classServer) m_classServer->setAllowPublicChat(m_allowPublicChat);
+        if (m_studentViewerWidget) {
+          m_studentViewerWidget->setAllowStudentHand(m_allowStudentHand);
+          m_studentViewerWidget->setShowHandTip(m_showHandTip);
+          m_studentViewerWidget->setAllowPublicChat(m_allowPublicChat);
+        }
+        closeSubWindowForWidget(m_startClassDialog);
+      } else {
+        QMessageBox::warning(this, "Start Class", "Failed to start server");
+      }
+    });
+    return;
   }
+
+  activateOrAddSubWindow(m_startClassDialog, "Start Class");
 }
 
 void MainWindow::onServerStateChanged() {
@@ -300,10 +308,9 @@ void MainWindow::onStudentHandStateChanged(const QString &clientId, bool raised)
 
 void MainWindow::onChatMessageReceived(const QString &from, const QString &message) {
   TEACHER_DEBUG << "Chat message from" << from << ":" << message;
-  // If chat UI is open, show immediately; otherwise buffer for later
-  if (m_teacherChatWidget) {
-    m_teacherChatWidget->appendMessage(from, message);
-  } else {
+  // If chat UI is open, the widget itself is already connected to server signals
+  // so only buffer when the widget is not present to avoid duplicate append.
+  if (!m_teacherChatWidget) {
     m_chatBuffer.append(qMakePair(from, message));
   }
   statusBar()->showMessage(QString("Chat from %1: %2").arg(from, message), 5000);
@@ -352,6 +359,7 @@ void MainWindow::openClassSettings() {
     activateOrAddSubWindow(m_classSettingsWidget, "Class Settings");
     connect(m_classSettingsWidget, &QObject::destroyed, this, [this]() { m_classSettingsWidget = nullptr; });
 
+    // When accepted, persist defaults and close the MDI child
     connect(m_classSettingsWidget, &QDialog::accepted, this, [this]() {
       if (!m_classSettingsWidget) return;
       bool allowHand = m_classSettingsWidget->allowStudentHand();
@@ -369,8 +377,15 @@ void MainWindow::openClassSettings() {
       m_showHandTip = showTip;
       m_allowPublicChat = allowChat;
 
-      // Do not change current running-class settings here; they will be applied when starting a class.
       statusBar()->showMessage("Class default settings updated", 3000);
+      // Close the MDI subwindow
+      closeSubWindowForWidget(m_classSettingsWidget);
+    });
+
+    // On cancel/reject, just close the MDI subwindow
+    connect(m_classSettingsWidget, &QDialog::rejected, this, [this]() {
+      if (!m_classSettingsWidget) return;
+      closeSubWindowForWidget(m_classSettingsWidget);
     });
     return;
   }
@@ -490,4 +505,13 @@ void MainWindow::activateOrAddSubWindow(QWidget *widget, const QString &title) {
   subWindow->resize(widget->minimumSizeHint().expandedTo(QSize(320, 240)));
   widget->show();
   ui->mdiArea->setActiveSubWindow(subWindow);
+}
+
+void MainWindow::closeSubWindowForWidget(QWidget *widget) {
+  for (QMdiSubWindow *subWindow : ui->mdiArea->subWindowList()) {
+    if (subWindow->widget() == widget) {
+      subWindow->close();
+      break;
+    }
+  }
 }

@@ -53,6 +53,8 @@ signals:
   void signInSuccess(const QString &clientId, const QString &className);
   void signInFailed(const QString &reason);
   void disconnected();
+  // Emitted when the server explicitly sends a DISCONNECT frame with a reason
+  void serverInitiatedDisconnect(const QString &reason);
   void heartbeatTimeout();
   void handStateChanged(bool raised);
   void chatMessageReceived(const QString &from, const QString &message);

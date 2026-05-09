@@ -315,10 +315,18 @@ void ClassClient::processMessage(const QByteArray &data) {
     m_chatBuffer.append(qMakePair(from, msg));
     emit chatMessageReceived(from, msg);
   } else if (type == "DISCONNECT") {
+    QString reason = dataObj["reason"].toString();
+    STUDENT_DEBUG << "Server requested disconnect:" << reason;
+    // Mark as server-initiated so client will attempt reconnect
+    m_userInitiatedDisconnect = false;
     m_heartbeatTimer.stop();
     m_state = ClientState::CS0_DISCONNECTED;
     emit stateChanged(static_cast<int>(m_state));
-    emit disconnected();
+    emit serverInitiatedDisconnect(reason);
+    // Close the socket to ensure onDisconnected path runs
+    if (m_socket.state() == QAbstractSocket::ConnectedState) {
+      m_socket.close();
+    }
   } else if (type == "ERROR") {
     QString reason = dataObj["reason"].toString("Unknown error");
     qWarning() << "Server error:" << reason;

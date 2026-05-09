@@ -64,6 +64,8 @@ void MainWindow::onConnectTriggered() {
     connect(m_connectWidget, &ConnectWidget::connected, this, &MainWindow::onConnected);
     // Connect client hand state updates to UI
     connect(m_client.get(), &student::ClassClient::handStateChanged, this, &MainWindow::onClientHandStateChanged);
+    // Notify main window when server explicitly requested disconnect (with reason)
+    connect(m_client.get(), &student::ClassClient::serverInitiatedDisconnect, this, &MainWindow::onServerInitiatedDisconnect);
     connect(m_connectWidget, &ConnectWidget::connectionFailed, this, &MainWindow::onConnectionFailed);
     connect(m_connectWidget, &QObject::destroyed, this, [this]() { m_connectWidget = nullptr; });
     return;
@@ -209,6 +211,18 @@ void MainWindow::onSignInFailed(const QString &reason) {
 }
 
 void MainWindow::onDisconnected() {
+  m_isConnected = false;
+  m_client.reset();
+  closeConnectWidgets();
+  if (m_actionRaiseHand) m_actionRaiseHand->setEnabled(false);
+  if (m_actionLowerHand) m_actionLowerHand->setEnabled(false);
+  if (m_actionDisconnect) m_actionDisconnect->setEnabled(false);
+}
+
+void MainWindow::onServerInitiatedDisconnect(const QString &reason) {
+  // Inform the user that the server closed connection with a reason
+  QMessageBox::information(this, "Disconnected by Server", QString("Server disconnected: %1").arg(reason));
+  // Clear client and close related widgets; allow reconnect logic in client to run
   m_isConnected = false;
   m_client.reset();
   closeConnectWidgets();
