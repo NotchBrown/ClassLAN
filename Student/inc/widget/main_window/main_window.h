@@ -16,6 +16,7 @@ class SettingsWidget;
 class ConnectWidget;
 class SignInWidget;
 class ChatWidget;
+class AboutWidget;
 
 class MainWindow final : public QMainWindow {
   Q_OBJECT
@@ -34,6 +35,8 @@ private slots:
   void updateWindowMenu();
   void onDisconnectTriggered();
   void onChatTriggered();
+  void openAbout();
+  void openQtAbout();
 
   void onConnected(const QString &sessionToken);
   void onConnectionFailed(const QString &reason);
@@ -61,6 +64,7 @@ private:
     QAction *m_actionDisconnect = nullptr;
     QAction *m_actionChat = nullptr;
     ChatWidget *m_chatWidget = nullptr;
+    AboutWidget *m_aboutWidget = nullptr;
 protected:
   void closeEvent(QCloseEvent *event) override;
 };

@@ -4,6 +4,7 @@
 #include "widget/chat/chat_widget.h"
 #include "widget/connect/connect_widget.h"
 #include "widget/connect/sign_in_widget.h"
+#include "widget/about/about_widget.h"
 #include "client/class_client.h"
 #include <QCloseEvent>
 #include <QMessageBox>
@@ -19,6 +20,17 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   }
 
   connect(ui->actionExit, &QAction::triggered, this, &MainWindow::onExitTriggered);
+  // Add Help menu with About actions
+  QMenu *helpMenu = new QMenu("Help", this);
+  QAction *actionAbout = new QAction("About", this);
+  actionAbout->setObjectName("actionAbout");
+  helpMenu->addAction(actionAbout);
+  QAction *actionAboutQt = new QAction("About Qt", this);
+  actionAboutQt->setObjectName("actionAboutQt");
+  helpMenu->addAction(actionAboutQt);
+  ui->menuBar->addMenu(helpMenu);
+  connect(actionAbout, &QAction::triggered, this, &MainWindow::openAbout);
+  connect(actionAboutQt, &QAction::triggered, this, &MainWindow::openQtAbout);
   connect(ui->actionWindowCascade, &QAction::triggered, this, &MainWindow::onWindowCascade);
   connect(ui->actionWindowTile, &QAction::triggered, this, &MainWindow::onWindowTile);
   connect(ui->actionWindowCloseAll, &QAction::triggered, this, &MainWindow::onWindowCloseAll);
@@ -161,6 +173,31 @@ void MainWindow::closeSubWindowForWidget(QWidget *widget) {
       return;
     }
   }
+}
+
+void MainWindow::openAbout() {
+  if (!m_aboutWidget) {
+    m_aboutWidget = new AboutWidget(this);
+    auto *subWindow = ui->mdiArea->addSubWindow(m_aboutWidget);
+    subWindow->setWindowTitle("About");
+    m_aboutWidget->setContentsMargins(2, 2, 2, 2);
+    subWindow->resize(m_aboutWidget->size());
+    subWindow->setFixedSize(m_aboutWidget->size());
+    subWindow->setWindowFlags(subWindow->windowFlags() & ~Qt::WindowMaximizeButtonHint);
+    m_aboutWidget->show();
+    ui->mdiArea->setActiveSubWindow(subWindow);
+    connect(m_aboutWidget, &AboutWidget::closeRequested, this, [this]() {
+      closeSubWindowForWidget(m_aboutWidget);
+    });
+    connect(m_aboutWidget, &QObject::destroyed, this, [this]() { m_aboutWidget = nullptr; });
+    return;
+  }
+
+  activateOrAddSubWindow(m_aboutWidget, "About");
+}
+
+void MainWindow::openQtAbout() {
+  QMessageBox::aboutQt(this);
 }
 
 void MainWindow::closeConnectWidgets() {

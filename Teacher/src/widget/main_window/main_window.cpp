@@ -8,6 +8,7 @@
 #include "widget/settings/start_class_dialog.h"
 #include "widget/student_viewer/student_viewer.h"
 #include "widget/chat/teacher_chat_widget.h"
+#include "widget/about/about_widget.h"
 #include <QJsonObject>
 #include "service/student_mgmt_service.h"
 #include "server/class_server.h"
@@ -42,6 +43,17 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   connect(ui->actionEnd, &QAction::triggered, this, &MainWindow::onEndClassTriggered);
   connect(ui->actionRemote, &QAction::triggered, this, &MainWindow::onRemoteTriggered);
   connect(ui->actionExit, &QAction::triggered, qApp, &QApplication::quit);
+  // Add Help menu with About actions
+  QMenu *helpMenu = new QMenu("Help", this);
+  QAction *actionAbout = new QAction("About", this);
+  actionAbout->setObjectName("actionAbout");
+  helpMenu->addAction(actionAbout);
+  QAction *actionAboutQt = new QAction("About Qt", this);
+  actionAboutQt->setObjectName("actionAboutQt");
+  helpMenu->addAction(actionAboutQt);
+  ui->menuBar->addMenu(helpMenu);
+  connect(actionAbout, &QAction::triggered, this, &MainWindow::openAbout);
+  connect(actionAboutQt, &QAction::triggered, this, &MainWindow::openQtAbout);
   connect(ui->actionListView, &QAction::triggered, this, &MainWindow::onListViewTriggered);
   connect(ui->actionThumbnailView, &QAction::triggered, this, &MainWindow::onThumbnailViewTriggered);
   connect(ui->actionControlPanel, &QAction::triggered, this, &MainWindow::onControlPanelTriggered);
@@ -514,4 +526,29 @@ void MainWindow::closeSubWindowForWidget(QWidget *widget) {
       break;
     }
   }
+}
+
+void MainWindow::openAbout() {
+  if (!m_aboutWidget) {
+    m_aboutWidget = new AboutWidget(this);
+    auto *subWindow = ui->mdiArea->addSubWindow(m_aboutWidget);
+    subWindow->setWindowTitle("About");
+    m_aboutWidget->setContentsMargins(2, 2, 2, 2);
+    subWindow->resize(m_aboutWidget->size());
+    subWindow->setFixedSize(m_aboutWidget->size());
+    subWindow->setWindowFlags(subWindow->windowFlags() & ~Qt::WindowMaximizeButtonHint);
+    m_aboutWidget->show();
+    ui->mdiArea->setActiveSubWindow(subWindow);
+    connect(m_aboutWidget, &AboutWidget::closeRequested, this, [this]() {
+      closeSubWindowForWidget(m_aboutWidget);
+    });
+    connect(m_aboutWidget, &QObject::destroyed, this, [this]() { m_aboutWidget = nullptr; });
+    return;
+  }
+
+  activateOrAddSubWindow(m_aboutWidget, "About");
+}
+
+void MainWindow::openQtAbout() {
+  QMessageBox::aboutQt(this);
 }

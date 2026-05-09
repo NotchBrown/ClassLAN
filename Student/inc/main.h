@@ -64,6 +64,7 @@ inline QString debugLogFilePath() {
   return QDir(debugLogDirPath()).filePath(kDebugLogFileName);
 }
 
+#ifdef ENABLE_DEBUG_LOG
 inline void debugMessageHandler(QtMsgType type, const QMessageLogContext &context, const QString &message) {
   static QMutex mutex;
   QMutexLocker locker(&mutex);
@@ -90,6 +91,11 @@ inline void debugMessageHandler(QtMsgType type, const QMessageLogContext &contex
 }
 
 #define STUDENT_DEBUG qDebug().noquote().nospace()
+#else
+inline void debugMessageHandler(QtMsgType, const QMessageLogContext &, const QString &) {}
+
+#define STUDENT_DEBUG if (false) qDebug().noquote().nospace()
+#endif
 
 struct StudentIdentity {
   QString classCode;

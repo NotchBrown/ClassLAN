@@ -8,6 +8,8 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 
+option(ENABLE_DEBUG_LOG "Enable debug logging to file" OFF)
+
 find_package(Qt6 REQUIRED COMPONENTS Core Widgets Sql Network)
 
 qt_standard_project_setup()
@@ -45,6 +47,7 @@ set(TEACHER_SOURCES
     src/widget/settings/start_class_dialog.ui
     inc/widget/settings/class_settings_dialog.h
     src/widget/settings/class_settings_dialog.cpp
+    src/widget/settings/class_settings_dialog.ui
     inc/widget/student_card/student_card.h
     src/widget/student_card/student_card.cpp
     src/widget/student_card/student_card.ui
@@ -54,6 +57,10 @@ set(TEACHER_SOURCES
     src/widget/chat/teacher_chat_widget.ui
     inc/widget/chat/teacher_chat_widget.h
     src/widget/chat/teacher_chat_widget.cpp
+    inc/widget/about/about_widget.h
+    src/widget/about/about_widget.cpp
+    src/widget/about/about_widget.ui
+    src/resource/teacher.qrc
 )
 
 qt_add_executable(ClassLANTeacher WIN32 ${TEACHER_SOURCES})
@@ -78,6 +85,8 @@ target_include_directories(ClassLANTeacher PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/student_viewer
     ${CMAKE_CURRENT_SOURCE_DIR}/src/widget/chat
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/chat
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/widget/about
+    ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/about
 )
 
 target_link_libraries(ClassLANTeacher PRIVATE
@@ -86,5 +95,9 @@ target_link_libraries(ClassLANTeacher PRIVATE
     Qt6::Sql
     Qt6::Network
 )
+
+if(ENABLE_DEBUG_LOG)
+    target_compile_definitions(ClassLANTeacher PRIVATE ENABLE_DEBUG_LOG)
+endif()
 
 install(TARGETS ClassLANTeacher RUNTIME DESTINATION .)

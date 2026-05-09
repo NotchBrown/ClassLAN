@@ -8,6 +8,8 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 
+option(ENABLE_DEBUG_LOG "Enable debug logging to file" OFF)
+
 find_package(Qt6 REQUIRED COMPONENTS Core Widgets Network)
 
 qt_standard_project_setup()
@@ -32,6 +34,10 @@ set(STUDENT_SOURCES
     src/widget/chat/chat_widget.cpp
     src/widget/chat/chat_widget.h
     src/widget/chat/chat_widget.ui
+    inc/widget/about/about_widget.h
+    src/widget/about/about_widget.cpp
+    src/widget/about/about_widget.ui
+    src/resource/student.qrc
 )
 
 qt_add_executable(ClassLANStudent WIN32 ${STUDENT_SOURCES})
@@ -43,6 +49,8 @@ target_include_directories(ClassLANStudent PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/settings
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/connect
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/client
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/widget/about
+    ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/about
 )
 
 target_link_libraries(ClassLANStudent PRIVATE
@@ -50,5 +58,9 @@ target_link_libraries(ClassLANStudent PRIVATE
     Qt6::Widgets
     Qt6::Network
 )
+
+if(ENABLE_DEBUG_LOG)
+    target_compile_definitions(ClassLANStudent PRIVATE ENABLE_DEBUG_LOG)
+endif()
 
 install(TARGETS ClassLANStudent RUNTIME DESTINATION .)

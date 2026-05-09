@@ -20,6 +20,7 @@ class StartClassDialog;
 class ClassServer;
 class ClassSettingsDialog;
 class TeacherChatWidget;
+class AboutWidget;
 
 class MainWindow final : public QMainWindow {
   Q_OBJECT
@@ -50,6 +51,8 @@ private slots:
   void onChatMessageReceived(const QString &from, const QString &message);
   void openTeacherChat();
   void onEndClassTriggered();
+  void openAbout();
+  void openQtAbout();
 
 private:
   void activateOrAddSubWindow(QWidget *widget, const QString &title);
@@ -66,6 +69,7 @@ private:
   TeacherChatWidget *m_teacherChatWidget = nullptr;
   ClassSettingsDialog *m_classSettingsWidget = nullptr;
   StartClassDialog *m_startClassDialog = nullptr;
+  AboutWidget *m_aboutWidget = nullptr;
   QList<QPair<QString, QString>> m_chatBuffer;
   QMenu *m_viewMenu = nullptr;
   int m_defaultPort = 8888;
