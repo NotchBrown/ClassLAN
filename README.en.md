@@ -68,20 +68,6 @@ For detailed protocol specifications, refer to the design documents in the `llm-
 
 ## Build Instructions
 
-### Linux/macOS
-
-```bash
-# Build Teacher side
-cd Teacher
-mkdir build && cd build
-cmake .. && make
-
-# Build Student side
-cd Student
-mkdir build && cd build
-cmake .. && make
-```
-
 ### Windows
 
 ```powershell
