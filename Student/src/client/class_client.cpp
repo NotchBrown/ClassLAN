@@ -11,6 +11,10 @@
 #include <QSslConfiguration>
 #include <QDir>
 #include <QFileInfo>
+#include <QScreen>
+#include <QGuiApplication>
+#include <QImage>
+#include <QBuffer>
 
 namespace student {
 
@@ -54,6 +58,7 @@ ClassClient::ClassClient(QObject *parent) : QObject(parent) {
   connect(&m_heartbeatTimer, &QTimer::timeout, this, &ClassClient::onHeartbeatTimer);
   connect(&m_connectTimeoutTimer, &QTimer::timeout, this, &ClassClient::onConnectTimeout);
   connect(&m_reconnectTimer, &QTimer::timeout, this, &ClassClient::onReconnectTimer);
+  connect(&m_screenCaptureTimer, &QTimer::timeout, this, &ClassClient::onScreenCaptureTimer);
   m_reconnectTimer.setSingleShot(true);
 }
 
@@ -203,6 +208,7 @@ void ClassClient::onReadyRead() {
 
 void ClassClient::onDisconnected() {
   m_heartbeatTimer.stop();
+  m_screenCaptureTimer.stop();
   if (m_state != ClientState::CS0_DISCONNECTED) {
     m_state = ClientState::CS0_DISCONNECTED;
     emit stateChanged(static_cast<int>(m_state));
@@ -387,6 +393,26 @@ void ClassClient::processMessage(const QByteArray &data) {
     // Teacher instructs client to set hand state
     bool hand = dataObj["handRaised"].toBool(false);
     setHandRaised(hand);
+  } else if (type == "SCREEN_CONFIG") {
+    // Server sends screen capture configuration
+    int interval = dataObj["interval"].toInt(60000);
+    int quality = dataObj["quality"].toInt(70);
+    
+    // Allow fast refresh down to 1 second when screen view is active
+    m_screenConfig.intervalMs = qBound(1000, interval, 300000);
+    m_screenConfig.jpgQuality = qBound(0, quality, 100);
+    
+    // (Re)start screen capture timer
+    if (m_screenConfig.intervalMs > 0) {
+      m_screenCaptureTimer.stop();
+      m_screenCaptureTimer.start(m_screenConfig.intervalMs);
+      STUDENT_DEBUG << "Screen capture timer started with interval" << m_screenConfig.intervalMs << "ms, quality" << m_screenConfig.jpgQuality;
+    } else {
+      m_screenCaptureTimer.stop();
+    }
+  } else if (type == "SCREEN_CAPTURE_REQUEST") {
+    // Server requests immediate screen capture
+    captureAndSendScreen();
   }
 }
 
@@ -569,6 +595,63 @@ void ClassClient::sendAuthRequest() {
   sendMessage("AUTH_REQUEST", authData);
   
   qDebug() << "[STUDENT DEBUG] AUTH_REQUEST sent successfully";
+}
+
+void ClassClient::onScreenCaptureTimer() {
+  captureAndSendScreen();
+}
+
+void ClassClient::captureAndSendScreen() {
+  // Verify we're still connected and encrypted
+  if (m_socket.state() != QAbstractSocket::ConnectedState || !m_socket.isEncrypted()) {
+    STUDENT_DEBUG << "Cannot capture screen: not connected/encrypted";
+    return;
+  }
+  
+  // Get primary screen
+  QScreen *screen = QGuiApplication::primaryScreen();
+  if (!screen) {
+    STUDENT_DEBUG << "Failed to get primary screen";
+    return;
+  }
+  
+  // Grab full screen
+  QPixmap pixmap = screen->grabWindow(0);
+  if (pixmap.isNull()) {
+    STUDENT_DEBUG << "Failed to grab screen";
+    return;
+  }
+  
+  // Convert to QImage for JPEG compression
+  QImage image = pixmap.toImage();
+  int originalWidth = image.width();
+  int originalHeight = image.height();
+  
+  // Compress to JPEG with configured quality
+  QByteArray jpegBuffer;
+  QBuffer buffer(&jpegBuffer);
+  buffer.open(QIODevice::WriteOnly);
+  
+  if (!image.save(&buffer, "JPEG", m_screenConfig.jpgQuality)) {
+    STUDENT_DEBUG << "Failed to encode JPEG image";
+    return;
+  }
+  buffer.close();
+  
+  // Encode to Base64
+  QString imageBase64 = QString::fromLatin1(jpegBuffer.toBase64());
+  
+  // Build SCREEN_CAPTURE message
+  QJsonObject data;
+  data["image"] = imageBase64;
+  data["width"] = originalWidth;
+  data["height"] = originalHeight;
+  data["clientId"] = m_clientId;
+  
+  sendMessage("SCREEN_CAPTURE", data);
+  
+  STUDENT_DEBUG << "Screen capture sent:" << originalWidth << "x" << originalHeight
+                << "(" << jpegBuffer.size() << "bytes after compression)";
 }
 
 } // namespace student

@@ -21,6 +21,10 @@ Summary of recent UI and runtime decisions (for AI assistant reference):
   - Student `MainWindow` shows an informational dialog with the reason and cleans up connect/sign-in UI state. Client-side reconnect/backoff still runs as configured.
 
 - Logging:
-  - Both Teacher and Student apps install a Qt message handler that appends log entries to `%APPDATA%/ClassLANDebug/Teacher.log` and `%APPDATA%/ClassLANDebug/Student.log` respectively.
+  - Both Teacher and Student apps install a Qt message handler that appends log entries to `%APPDATA%/ClassLAN/log/Teacher.log` and `%APPDATA%/ClassLAN/log/Student.log` respectively.
+
+- Status bar behavior:
+  - **Student**: Right-side status shows `IP | Offline` when disconnected, `IP | Online` when signed in. Updates on `onSignedIn()` and `onDisconnected()`.
+  - **Teacher**: Right-side status shows `IP | Idle` when server is stopped, `IP | InClass` when server is running. Updates in `onServerStateChanged()`.
 
 These notes are intended to guide further protocol/UI changes and to ensure consistent behavior across Teacher/Student apps.

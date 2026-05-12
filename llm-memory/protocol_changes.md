@@ -58,7 +58,17 @@
 ```
 
 5) ignore/unignore（软封禁）
-- 行为：原来的 Kick 操作已改为服务端可撤销的 soft-ban（ignore/unignore）。服务端维护被忽略学生列表，忽略的学生仍可连接，但其 `CHAT`/`HEARTBEAT` 等可能被服务器忽略或被特殊处理（具体策略在 `Teacher/src/server/class_server.cpp` 中实现）。
+- 行为：原来的 Kick 操作已改为服务端可撤销的 soft-ban（ignore/unignore）。服务端维护被忽略学生列表，忽略的学生仍可连接，但其 `CHAT`/`HAND_RAISE` 等消息被服务器静默忽略。
+- 被忽略学生的行为：
+  - 心跳消息仍然被回应（避免超时断开）
+  - `CHAT` 消息：发送的消息被丢弃，不接收广播消息
+  - `HAND_RAISE`/`HEARTBEAT` 中的举手状态变更：被忽略，不广播
+- 信号变更（2026-05-12）：
+  - `clientConnected(clientId)` → `clientConnected(clientId, studentId, studentName)`
+  - `clientDisconnected(clientId)` → `clientDisconnected(clientId, studentId)`
+  - `studentHandStateChanged(clientId, raised)` → `studentHandStateChanged(clientId, studentId, studentName, raised)`
+  - `studentIgnoredChanged(clientId, ignored)` → `studentIgnoredChanged(clientId, studentId, ignored)`
+  - `heartbeatTimeout(clientId)` → `heartbeatTimeout(clientId, studentId)`
 
 兼容性注意：
 - 新增字段对向后兼容：老客户端应忽略未知字段，服务器在广播时尽量保留向后兼容性。

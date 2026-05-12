@@ -67,6 +67,7 @@
     </property>
     <addaction name="actionSettings"/>
     <addaction name="actionNetwork"/>
+    <addaction name="actionCertificateManager"/>
    </widget>
    <widget class="QMenu" name="menuActivity">
     <property name="title">
@@ -90,6 +91,7 @@
      <string>Help</string>
     </property>
     <addaction name="actionAbout"/>
+    <addaction name="actionAboutQt"/>
    </widget>
    <addaction name="menuStart"/>
    <addaction name="menuSettings"/>
@@ -155,6 +157,16 @@
   <action name="actionNetwork">
    <property name="text">
     <string>Network</string>
+   </property>
+  </action>
+  <action name="actionCertificateManager">
+   <property name="text">
+    <string>Certificates</string>
+   </property>
+  </action>
+  <action name="actionAboutQt">
+   <property name="text">
+    <string>About Qt</string>
    </property>
   </action>
  </widget>

@@ -357,10 +357,13 @@ QString getStateString() const;
 
 // 信号
 void stateChanged(ServerState state);
-void clientConnected(const QString &clientId);
-void clientDisconnected(const QString &clientId);
+void clientConnected(const QString &clientId, const QString &studentId, const QString &studentName);
+void clientDisconnected(const QString &clientId, const QString &studentId);
 void authenticationFailed(const QString &clientId, const QString &reason);
-void heartbeatTimeout(const QString &clientId);
+void heartbeatTimeout(const QString &clientId, const QString &studentId);
+void studentHandStateChanged(const QString &clientId, const QString &studentId, const QString &studentName, bool raised);
+void studentIgnoredChanged(const QString &clientId, const QString &studentId, bool ignored);
+void chatMessageReceived(const QString &from, const QString &message);
 ```
 
 ### 8.2 学生端 ClassClient
@@ -411,7 +414,7 @@ struct StudentIdentity {
 ```cpp
 struct ClientInfo {
   QSslSocket *socket;       // 连接套接字
-  QString clientId;         // 客户端标识
+  QString clientId;         // 客户端标识（UUID）
   QString studentId;        // 学生学号
   QString studentName;      // 学生姓名
   QString classCode;        // 班级代码
@@ -419,5 +422,7 @@ struct ClientInfo {
   qint64 lastHeartbeat;     // 最后心跳时间戳
   bool authenticated;       // 是否已通过密码验证
   bool signedIn;            // 是否已完成身份签到
+  bool ignored;             // 是否已被忽略（软封禁）
+  bool handRaised;          // 是否举手
 };
 ```

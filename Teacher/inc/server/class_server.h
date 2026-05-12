@@ -12,6 +12,7 @@
 #include <QSslServer>
 #include <QSslCertificate>
 #include <QSslKey>
+#include "main.h"
 
 class ClassServer : public QObject {
   Q_OBJECT
@@ -40,6 +41,30 @@ public:
   bool isStudentIgnored(const QString &clientIdOrStudentId) const;
   void setAllowPublicChat(bool allow);
   void broadcastChat(const QString &from, const QString &message);
+  void setScreenConfig(int intervalMs, int jpgQuality);
+  const teacher::ScreenConfig &getScreenConfig() const { return m_screenConfig; }
+  
+  // Request immediate screen capture from all online students
+  void requestScreenCapture();
+  
+  // Set temporary fast refresh for a specific client
+  void setFastScreenRefresh(const QString &clientId, bool enable);
+  
+  // Get cached screen image for a client
+  struct ScreenImage {
+    QByteArray jpegData;
+    int width = 0;
+    int height = 0;
+    qint64 timestamp = 0;
+  };
+  bool getScreenImage(const QString &clientId, ScreenImage &image) const {
+    auto it = m_clientScreens.find(clientId);
+    if (it != m_clientScreens.end()) {
+      image = it.value();
+      return true;
+    }
+    return false;
+  }
 
 signals:
   void stateChanged(ServerState state);
@@ -50,6 +75,7 @@ signals:
   void studentHandStateChanged(const QString &clientId, const QString &studentId, const QString &studentName, bool raised);
   void studentIgnoredChanged(const QString &clientId, const QString &studentId, bool ignored);
   void chatMessageReceived(const QString &from, const QString &message);
+  void screenCaptureReceived(const QString &clientId, const QString &studentId, const QByteArray &jpegData, int width, int height);
 
 private slots:
   void onNewConnection();
@@ -89,6 +115,19 @@ private:
   QMap<QString, QSslSocket*> m_sessionTokens;
   QMap<QSslSocket*, QByteArray> m_readBuffers;
   QSet<QString> m_ignoredStudentIds;
+
+  // Screen capture configuration
+  teacher::ScreenConfig m_screenConfig;
+  teacher::ScreenConfig m_screenConfigOriginal;  // Original config for restoration
+  
+  // Cache latest screen image per client (clientId -> JPEG data)
+  QMap<QString, ClassServer::ScreenImage> m_clientScreens;
+  
+  // Track clients with active screen view
+  QSet<QString> m_activeScreenViewClients;
+  
+  // Broadcast screen config to a specific client
+  void sendScreenConfigToClient(QSslSocket *socket);
 
   QTimer m_heartbeatTimer;
   static constexpr int kHeartbeatInterval = 10000;  // 10 seconds

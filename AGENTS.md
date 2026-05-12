@@ -1,46 +1,91 @@
 # AGENTS.md — AI 代码助手指南
 
-目的：帮助自动化/AI 代码助手快速理解此仓库的结构、构建方式、重要位置与修改约束，避免对协议或状态机做出未经审查的变更。
+目的：帮助自动化/AI 代码助手快速理解此仓库的结构、构建方式、重要位置与修改约束。
 
-快速概览
-- 语言/框架：C++ (Qt 6)、CMake 构建系统。
-- 主要组件：`Student/`（客户端）、`Teacher/`（服务/管理端）、`llm-memory/`（协议与设计文档）、`script/`（构建脚本）。
+## 快速概览
+- **语言/框架**：C++ (Qt 6)、CMake 构建系统
+- **主要组件**：`Student/`（客户端）、`Teacher/`（服务/管理端）、`llm-memory/`（协议与设计文档）、`script/`（构建脚本）
 
-构建与运行（快速上手）
-- 推荐工具链：Qt 6.11.x（mingw_64）、MinGW-w64（64-bit）、CMake、Windows PowerShell。
-- 自动构建脚本：`script/build.ps1`（优先使用；会处理 Qt/MinGW 路径、CMake 配置与打包）。
-- 手动 CMake 示例：
+## 构建与运行
+- **推荐工具链**：Qt 6.11.x (mingw_64)、MinGW-w64 (64-bit)、CMake、Windows PowerShell
+- **自动构建**：`script/build.ps1`（优先使用，处理 Qt/MinGW 路径、CMake 配置与打包）
+- **调试构建**：`script/debug_build.ps1`
+- **发布构建**：`script/release_build.ps1`
 
-  powershell
-  cd <repo-root>
-  mkdir build && cd build
-  cmake -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release ..
-  cmake --build . --config Release
+## 重要文件与链接
+| 类型 | 文件路径 |
+|------|---------|
+| 构建脚本 | `script/build.ps1`、`script/debug_build.ps1`、`script/release_build.ps1` |
+| 协议文档 | `llm-memory/comm_stat_machine.md`、`llm-memory/two_step_auth.md`、`llm-memory/chat_protocol.md` |
+| 学生端通讯 | `Student/inc/client/class_client.h`、`Student/src/client/class_client.cpp` |
+| 教师端通讯 | `Teacher/inc/server/class_server.h`、`Teacher/src/server/class_server.cpp` |
+| 学生管理服务 | `Teacher/inc/service/student_mgmt_service.h` |
+| 项目常量 | `Student/inc/main.h`、`Teacher/inc/main.h` |
 
-重要文件与链接（AI 助手应首先查看）
-- 构建脚本：[script/build.ps1](script/build.ps1)
-- 协议/状态机与认证文档：[llm-memory/comm_stat_machine.md](llm-memory/comm_stat_machine.md), [llm-memory/two_step_auth.md](llm-memory/two_step_auth.md)
-- 学生端入口：[Student/src/main.cpp](Student/src/main.cpp)
-- 教师端入口：[Teacher/src/main.cpp](Teacher/src/main.cpp)
-- 学生端通讯实现：[Student/src/client/](Student/src/client/)
-- 教师端服务与业务层：[Teacher/src/server/](Teacher/src/server/), [Teacher/src/service/](Teacher/src/service/)
+## 核心协议
+- **格式**：JSON 紧凑格式 + `\n` 换行符分隔
+- **传输**：Qt QSslSocket 加密通讯（TLS 1.2+）
+- **消息模板**：`{"type": "TYPE", "timestamp": <ms>, "data": {...}}`
 
-AI 行为准则（必读，务必遵守）
-- 链接而非复制：若仓库已有设计文档或规范，请在建议中引用相关文档而非复制其内容。
-- 协议变更需审查：任何涉及通信协议、状态机或认证逻辑的修改，先在 `llm-memory/` 中查阅对应文档并获取人工审查批准。
-- 构建/部署操作：优先调用 `script/build.ps1`；若需修改构建流程，先在 `AGENTS.md` 中记录变更理由并提交 PR。
+## 核心消息类型
+| 类型 | 方向 | 功能 |
+|------|------|------|
+| AUTH_REQUEST/RESPONSE | 双向 | 口令验证（两步认证第一步） |
+| SIGN_IN_REQUEST/RESPONSE | 双向 | 学生身份签到（第二步） |
+| HEARTBEAT | C→S | 心跳保活 + 举手状态 |
+| CHAT_MESSAGE | 双向 | 聊天消息（服务器广播） |
+| SET_HAND | S→C | 服务器指令：清除学生举手 |
+| DISCONNECT | 双向 | 连接中断通知 |
 
-建议的后续自定义（可由仓库维护者确认并创建）
-- `skill: build-and-package`：封装常用构建/打包命令，便于自动化 CI。
-- `instruction: protocol-change`：变更协议的审批流程说明（检查点与审查人列表）。
+## 代码架构
+```
+Student/
+├── inc/     # 头文件
+│   ├── main.h        # 全局常量、工具函数
+│   ├── client/       # 通讯类
+│   └── widget/       # UI 组件
+└── src/     # 源文件（与 inc/ 镜像）
 
-维护者联系人（请在 PR 中 @ 提交者的团队负责人）
+Teacher/
+├── inc/
+│   ├── main.h
+│   ├── server/       # SSL 服务器
+│   ├── service/      # 业务服务
+│   └── widget/       # UI 组件
+└── src/
+```
+
+## 命名规范
+- **枚举/状态**：`enum class ClientState { CS0_DISCONNECTED, ... };`
+- **类名**：`PascalCase`（`ClassClient`、`MainWindow`）
+- **成员变量**：`m_` 前缀（`m_socket`、`m_password`）
+- **方法名**：`camelCase`（`connectToServer()`）
+- **常量**：`k` 前缀（`kConnectTimeout`）
+
+## 依赖项
+| 依赖 | 版本 | 用途 |
+|-----|------|------|
+| Qt | 6.11.x | GUI + 网络框架 |
+| OpenSSL | 3.6.2 | SSL/TLS + 证书生成 |
+| CMake | 3.21+ | 构建系统 |
+| MinGW-w64 | 64-bit | C++ 编译器 |
+| libvncserver | 预编译 | VNC 屏幕广播 |
+
+## 近期修改记录（2026-05-12）
+1. **移除Unignore按钮**：Kick按钮改为toggle行为，再次点击可取消忽略
+2. **Screen窗口显示修复**：Student显示学生姓名，ID显示学号
+3. **自适应卡片布局**：View视图卡片从左到右、从上到下排列，列数根据窗口宽度自动调整
+4. **移除Status显示**：Screen窗口不再显示"Waiting for screen"状态
+
+## AI 行为准则
+- **链接而非复制**：引用 `llm-memory/` 下的协议文档，不复制内容
+- **协议变更需审查**：涉及通信协议、状态机或认证逻辑的修改需人工审查
+- **代码风格**：遵循项目命名规范，保持 C++17 + Qt 风格一致性
+
+## 已知限制
+1. **无测试框架**：项目缺乏自动化测试
+2. **Qt版本固定**：当前工具链为 Qt 6.11.0 (mingw_64)
+3. **Windows专用**：脚本为 PowerShell，仅支持 Windows
 
 ——
-该文件为最小化说明，旨在让 AI 助手迅速上手并遵守变更约束。如需把某个子系统（例如 Teacher 的学生管理）拆成单独的 agent 指令或 skill，请在此处提出 PR。
-
-仓库自定义文件状态
-- **现状**: 仓库根目录包含 `AGENTS.md`；未检测到 `.github/copilot-instructions.md` 或任何 `SKILL.md` 文件（仅在 `Lib/libvncserver/.github` 中发现维护性 workflow 文件）。
-- **建议**: 若需项目级全局指令，可在 `.github/copilot-instructions.md` 中添加；若需封装常用工作流，可创建 `.github/skills/build-and-package/SKILL.md` 或 `.github/skills/protocol-change/SKILL.md`。
-- **注意**: 遵循“链接而非复制”原则 — 在自定义文件中请引用 `llm-memory/` 下的协议与设计文档，而不是复制其内容。
-- **联系方式**: 在创建或修改这些文件前，请在 PR 中 @ 维护者以便审查。
+该文件为精简版说明，旨在让 AI 助手快速上手。详细协议与设计文档请查看 `llm-memory/` 目录。

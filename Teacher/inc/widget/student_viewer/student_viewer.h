@@ -52,24 +52,33 @@ public slots:
   void onClientDisconnected(const QString &clientId, const QString &studentId);
   void onClearHandClicked();
   void onKickClicked();
+  void onScreenViewClicked();
+  void onScreenCaptureReceived(const QString &clientId, const QString &studentId, const QByteArray &jpegData, int width, int height);
 
 private slots:
   void onRefreshClicked();
   void onSwitchViewClicked();
   void updateStudentView();
   void onListSelectionChanged();
+  void updateScreenImages();
 
 signals:
   void selectionChanged(const QStringList &selectedIds);
   void clearHandRequested(const QStringList &selectedIds);
   void kickRequested(const QStringList &selectedIds);
   void ignoreStudentRequested(const QString &studentId, bool ignore);
+  void screenViewRequested(const QString &clientId, const QString &studentId);
+  void refreshScreenRequested();  // Signal to request screen refresh from server
+
+protected:
+  void resizeEvent(QResizeEvent *event) override;
 
 private:
   std::unique_ptr<Ui::StudentViewer> ui;
   ViewMode m_currentViewMode = ViewMode::ThumbnailView;
   StudentMgmtService *m_service = nullptr;
   QMap<QString, StudentCard *> m_cardMap;
+  QMap<QString, QString> m_studentIdToClientIdMap;  // studentId -> clientId
   QListWidget *m_listWidget = nullptr;
   QSet<QString> m_onlineSet;
   QSet<QString> m_handSet;
@@ -77,6 +86,9 @@ private:
   QSet<QString> m_selectedSet;
   QPushButton *m_btnClearHand = nullptr;
   QPushButton *m_btnKick = nullptr;
-  QPushButton *m_btnUnignore = nullptr;
+  QPushButton *m_btnScreenView = nullptr;
   QLabel *m_selectedLabel = nullptr;
+  
+  // Screen capture cache (studentId -> pixmap)
+  QMap<QString, QPixmap> m_screenCache;
 };

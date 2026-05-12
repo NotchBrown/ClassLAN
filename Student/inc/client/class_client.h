@@ -75,18 +75,21 @@ private slots:
   void onConnectTimeout();
   void onReconnectTimer();
   void onSslErrors(const QList<QSslError> &errors);
+  void onScreenCaptureTimer();
 
 private:
   void processMessage(const QByteArray &data);
   void sendMessage(const QString &type, const QJsonObject &data);
   void sendAuthRequest();
   void configureSsl();
+  void captureAndSendScreen();
 
   QSslSocket m_socket;
   QByteArray m_readBuffer;
   QTimer m_heartbeatTimer;
   QTimer m_connectTimeoutTimer;
   QTimer m_reconnectTimer;
+  QTimer m_screenCaptureTimer;
   
   QString m_host;
   int m_port = 0;
@@ -108,6 +111,9 @@ private:
   bool m_userInitiatedDisconnect = false;
   bool m_handRaised = false;
   QList<QPair<QString, QString>> m_chatBuffer;
+  
+  // Screen capture
+  ScreenConfig m_screenConfig;
   
   // SSL configuration
   QSslCertificate m_caCertificate;

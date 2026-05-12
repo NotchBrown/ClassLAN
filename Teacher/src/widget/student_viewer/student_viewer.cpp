@@ -32,18 +32,21 @@ StudentViewer::StudentViewer(StudentMgmtService *service, QWidget *parent)
     connect(chkAllowChat, &QCheckBox::toggled, this, &StudentViewer::allowPublicChatChanged);
   }
 
-  // Add student control buttons
-  m_selectedLabel = new QLabel("Selected: 0", this);
-  m_btnClearHand = new QPushButton("Clear Hand", this);
-  m_btnKick = new QPushButton("Kick", this);
-  m_btnClearHand->setEnabled(false);
-  m_btnKick->setEnabled(false);
-  ui->studentControlLayout->addWidget(m_selectedLabel);
-  ui->studentControlLayout->addWidget(m_btnClearHand);
-  ui->studentControlLayout->addWidget(m_btnKick);
+  // Wire student control buttons (defined in UI)
+  m_selectedLabel = ui->studentControlGroup->findChild<QLabel *>("lblSelected");
+  m_btnScreenView = ui->studentControlGroup->findChild<QPushButton *>("btnScreenView");
+  m_btnClearHand = ui->studentControlGroup->findChild<QPushButton *>("btnClearHand");
+  m_btnKick = ui->studentControlGroup->findChild<QPushButton *>("btnKick");
 
-  connect(m_btnClearHand, &QPushButton::clicked, this, &StudentViewer::onClearHandClicked);
-  connect(m_btnKick, &QPushButton::clicked, this, &StudentViewer::onKickClicked);
+  if (m_btnScreenView) {
+    connect(m_btnScreenView, &QPushButton::clicked, this, &StudentViewer::onScreenViewClicked);
+  }
+  if (m_btnClearHand) {
+    connect(m_btnClearHand, &QPushButton::clicked, this, &StudentViewer::onClearHandClicked);
+  }
+  if (m_btnKick) {
+    connect(m_btnKick, &QPushButton::clicked, this, &StudentViewer::onKickClicked);
+  }
 
   ui->studentContainer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
@@ -54,6 +57,14 @@ StudentViewer::StudentViewer(StudentMgmtService *service, QWidget *parent)
 }
 
 StudentViewer::~StudentViewer() = default;
+
+void StudentViewer::resizeEvent(QResizeEvent *event) {
+  QWidget::resizeEvent(event);
+  // Refresh the student view to adapt to new window size (only for thumbnail view)
+  if (m_currentViewMode == ViewMode::ThumbnailView) {
+    updateStudentView();
+  }
+}
 
 void StudentViewer::setControlPanelVisible(bool visible) {
   ui->controlPanel->setVisible(visible);
@@ -68,6 +79,8 @@ void StudentViewer::setViewMode(ViewMode mode) {
 
 void StudentViewer::onRefreshClicked() {
   updateStudentView();
+  // Request immediate screen refresh from server
+  emit refreshScreenRequested();
 }
 
 void StudentViewer::onSwitchViewClicked() {
@@ -123,13 +136,22 @@ void StudentViewer::updateStudentView() {
   // Create layout based on view mode
   if (m_currentViewMode == ViewMode::ThumbnailView) {
     auto *gridLayout = new QGridLayout(ui->studentContainer);
-    gridLayout->setSpacing(3);
-    gridLayout->setContentsMargins(2, 2, 2, 2);
+    gridLayout->setSpacing(5);
+    gridLayout->setContentsMargins(5, 5, 5, 5);
 
-    int maxCols = 4;
-    for (int ci = 0; ci < maxCols; ++ci) {
-      gridLayout->setColumnStretch(ci, 1);
-    }
+    // Calculate columns based on available width (adaptive layout)
+    int cardWidth = 120;  // Fixed card width from UI file
+    int spacing = 5;      // Layout spacing
+    // Use scroll area's viewport width for more accurate calculation
+    int availableWidth = ui->studentScrollArea->viewport()->width();
+    
+    // Calculate maximum possible columns: (availableWidth + spacing) / (cardWidth + spacing)
+    int maxCols = qMax(1, (availableWidth + spacing) / (cardWidth + spacing));
+    // Ensure reasonable bounds
+    maxCols = qBound(1, maxCols, 10);
+
+    // Don't set column stretch to maintain fixed card width
+    // Columns will naturally size to fit content
 
     int row = 0;
     int col = 0;
@@ -166,6 +188,9 @@ void StudentViewer::updateStudentView() {
         m_selectedLabel->setText(QString("Selected: %1").arg(m_selectedSet.size()));
         m_btnClearHand->setEnabled(!m_selectedSet.isEmpty());
         m_btnKick->setEnabled(!m_selectedSet.isEmpty());
+        // Enable Screen View only if exactly one student is selected AND that student is online AND not ignored
+        bool canViewScreen = (m_selectedSet.size() == 1) && m_onlineSet.contains(sid) && !m_ignoredSet.contains(sid);
+        m_btnScreenView->setEnabled(canViewScreen);
         emit selectionChanged(m_selectedSet.values());
       });
 
@@ -212,6 +237,7 @@ void StudentViewer::updateStudentView() {
 void StudentViewer::onClientConnected(const QString &clientId, const QString &studentId, const QString &studentName) {
   if (studentId.isEmpty()) return;
   m_onlineSet.insert(studentId);
+  m_studentIdToClientIdMap.insert(studentId, clientId);  // Track clientId mapping
 
   if (m_cardMap.contains(studentId)) {
     StudentCard *card = m_cardMap.value(studentId);
@@ -240,6 +266,7 @@ void StudentViewer::onClientDisconnected(const QString &clientId, const QString 
   Q_UNUSED(clientId);
   if (studentId.isEmpty()) return;
   m_onlineSet.remove(studentId);
+  m_studentIdToClientIdMap.remove(studentId);  // Cleanup clientId mapping
 
   if (m_cardMap.contains(studentId)) {
     StudentCard *card = m_cardMap.value(studentId);
@@ -315,8 +342,20 @@ void StudentViewer::onListSelectionChanged() {
   }
 
   m_selectedLabel->setText(QString("Selected: %1").arg(m_selectedSet.size()));
-  m_btnClearHand->setEnabled(!m_selectedSet.isEmpty());
-  m_btnKick->setEnabled(!m_selectedSet.isEmpty());
+  
+  // Update button states
+  bool hasSelection = !m_selectedSet.isEmpty();
+  if (m_btnClearHand) m_btnClearHand->setEnabled(hasSelection);
+  if (m_btnKick) m_btnKick->setEnabled(hasSelection);
+  
+  // Enable Screen View only if exactly one student is selected AND that student is online AND not ignored
+  bool canViewScreen = false;
+  if (m_selectedSet.size() == 1) {
+    QString sid = *m_selectedSet.begin();
+    canViewScreen = m_onlineSet.contains(sid) && !m_ignoredSet.contains(sid);
+  }
+  if (m_btnScreenView) m_btnScreenView->setEnabled(canViewScreen);
+  
   emit selectionChanged(m_selectedSet.values());
 }
 
@@ -354,6 +393,17 @@ void StudentViewer::onKickClicked() {
   QStringList ids = selectedStudentIds();
   if (ids.isEmpty()) return;
   emit kickRequested(ids);
+}
+
+void StudentViewer::onScreenViewClicked() {
+  QStringList ids = selectedStudentIds();
+  if (ids.size() != 1) {
+    // Only allow screen view for single selection
+    return;
+  }
+  QString studentId = ids.first();
+  QString clientId = m_studentIdToClientIdMap.value(studentId, "");
+  emit screenViewRequested(clientId, studentId);
 }
 
 void StudentViewer::onStudentIgnoredChanged(const QString &clientId, const QString &studentId, bool ignored) {
@@ -410,4 +460,44 @@ void StudentViewer::setAllowPublicChat(bool allowed) {
     chkAllowChat->setChecked(allowed);
   }
   emit allowPublicChatChanged(allowed);
+}
+
+void StudentViewer::onScreenCaptureReceived(const QString &clientId, const QString &studentId,
+                                             const QByteArray &jpegData, int width, int height) {
+  Q_UNUSED(width);
+  Q_UNUSED(height);
+  
+  // Decode JPEG
+  QImage image = QImage::fromData(jpegData, "JPEG");
+  if (image.isNull()) {
+    qWarning() << "Failed to load JPEG image for student:" << studentId;
+    return;
+  }
+  
+  QPixmap pixmap = QPixmap::fromImage(image);
+  m_screenCache.insert(studentId, pixmap);
+  
+  // Update the card if it exists
+  if (m_cardMap.contains(studentId)) {
+    StudentCard *card = m_cardMap.value(studentId);
+    if (card) {
+      // Scale to fit card (thumbnail size)
+      QPixmap scaledPixmap = pixmap.scaled(128, 96, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+      card->setScreenPixmap(scaledPixmap);
+    }
+  }
+}
+
+void StudentViewer::updateScreenImages() {
+  // Update all cards with cached screen images
+  for (auto it = m_cardMap.constBegin(); it != m_cardMap.constEnd(); ++it) {
+    const QString &studentId = it.key();
+    StudentCard *card = it.value();
+    
+    if (card && m_screenCache.contains(studentId)) {
+      QPixmap pixmap = m_screenCache.value(studentId);
+      QPixmap scaledPixmap = pixmap.scaled(128, 96, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+      card->setScreenPixmap(scaledPixmap);
+    }
+  }
 }

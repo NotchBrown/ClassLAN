@@ -30,28 +30,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   m_statusBarLeft->setText("Ready");
 
   connect(ui->actionConnect, &QAction::triggered, this, &MainWindow::onConnectTriggered);
-
-  QAction *actionSettings = findChild<QAction*>("actionSettings");
-  if (actionSettings) {
-    connect(actionSettings, &QAction::triggered, this, &MainWindow::onSettingsTriggered);
-  }
-
-  // Add Certificate Manager action to Settings menu
-  if (!findChild<QAction*>("actionCertificateManager")) {
-    QAction *actionCertificateManager = new QAction("Certificates", this);
-    actionCertificateManager->setObjectName("actionCertificateManager");
-    ui->menuSettings->addAction(actionCertificateManager);
-    connect(actionCertificateManager, &QAction::triggered, this, &MainWindow::openCertificateManager);
-  }
-
+  connect(ui->actionSettings, &QAction::triggered, this, &MainWindow::onSettingsTriggered);
+  connect(ui->actionCertificateManager, &QAction::triggered, this, &MainWindow::openCertificateManager);
   connect(ui->actionExit, &QAction::triggered, this, &MainWindow::onExitTriggered);
-  // Connect Help menu actions from UI file
-  QAction *actionAbout = ui->actionAbout;
-  if (actionAbout) {
-    connect(actionAbout, &QAction::triggered, this, &MainWindow::openAbout);
-  }
-  QAction *actionAboutQt = ui->menuHelp->addAction("About Qt");
-  connect(actionAboutQt, &QAction::triggered, this, &MainWindow::openQtAbout);
+  connect(ui->actionAbout, &QAction::triggered, this, &MainWindow::openAbout);
+  connect(ui->actionAboutQt, &QAction::triggered, this, &MainWindow::openQtAbout);
   connect(ui->actionWindowCascade, &QAction::triggered, this, &MainWindow::onWindowCascade);
   connect(ui->actionWindowTile, &QAction::triggered, this, &MainWindow::onWindowTile);
   connect(ui->actionWindowCloseAll, &QAction::triggered, this, &MainWindow::onWindowCloseAll);

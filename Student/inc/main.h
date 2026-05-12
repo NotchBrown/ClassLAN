@@ -97,6 +97,11 @@ inline void debugMessageHandler(QtMsgType, const QMessageLogContext &, const QSt
 #define STUDENT_DEBUG if (false) qDebug().noquote().nospace()
 #endif
 
+struct ScreenConfig {
+  int intervalMs = 60000;  // 30000-300000 (30s-5min), default 60s
+  int jpgQuality = 70;     // 0-100, default 70
+};
+
 struct StudentIdentity {
   QString classCode;
   QString studentId;

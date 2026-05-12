@@ -15,12 +15,18 @@
 - 在 `Teacher/src/widget/main_window/main_window.cpp` 中，`StudentViewer::kickRequested` 的处理不再调用 `ClassServer::disconnectClient()`。改为记录/日志并在 UI 层处理（例如禁用交互或标记）。
 - `ClassServer::disconnectClient()` 保留用于系统性停服或管理员紧急断开，但不会由教师的 Kick 操作触发。
 
-服务器端实现（2026-05-09）:
+服务器端实现（2026-05-09 / 2026-05-12）:
 
-- 已在 `ClassServer` 层实现“软封禁/忽略”机制：调用 `ignoreStudent(studentId)` 会把对应 `studentId` 记录在服务器的忽略集合中（`m_ignoredStudentIds`），并在其重新连接或已连接时将对应 `ClientInfo::ignored` 置为 true，同时发出 `studentIgnoredChanged(clientId, true)` 信号以更新 UI。
-- 取消忽略通过 `unignoreStudent(studentId)` 实现，会从集合中移除并发出 `studentIgnoredChanged(clientId, false)`。
-- 被忽略的学生：服务器仍然维持其 socket/会话（不会强制断开），会回应心跳以避免超时，但会静默忽略业务消息（例如 `CHAT`，`SET_HAND` 的状态变更不会被服务器采纳或广播）。
-- 教师端点击 Kick 将切换服务器的忽略状态（忽略 -> 取消忽略），不再导致断开连接，UI 会显示 `(Ignored)` 标记。
+- 已在 `ClassServer` 层实现“软封禁/忽略”机制：调用 `ignoreStudent(studentId)` 会把对应 `studentId` 记录在服务器的忽略集合中（`m_ignoredStudentIds`），并在其重新连接或已连接时将对应 `ClientInfo::ignored` 置为 true，同时发出 `studentIgnoredChanged(clientId, studentId, true)` 信号以更新 UI。
+- 取消忽略通过 `unignoreStudent(studentId)` 实现，会从集合中移除并发出 `studentIgnoredChanged(clientId, studentId, false)`。
+- 被忽略的学生：
+  - 服务器仍然维持其 socket/会话（不会强制断开）
+  - 会回应心跳以避免超时
+  - 会静默忽略业务消息：
+    - `CHAT` 消息：来自被忽略学生的消息被丢弃；被忽略学生不会收到广播的聊天消息
+    - `HAND_RAISE`：状态变更不会被服务器采纳或广播
+    - 举手状态变化（通过 HEARTBEAT）：不会被处理或广播
+- 教师端点击 Kick 将切换服务器的忽略状态（忽略 -> 取消忽略），不再导致断开连接，UI 会显示 `[Kicked]` 标记。
 
 该实现确保教师可以临时屏蔽学生的互动行为而不造成无法重连的强断开，且支持随后取消该屏蔽。
 

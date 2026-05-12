@@ -422,6 +422,33 @@ void ClassServer::processMessage(QSslSocket *socket, const QByteArray &data) {
       m_clients[socket].handRaised = raised;
       emit studentHandStateChanged(clientId, studentId, studentName, raised);
     }
+  } else if (type == "SCREEN_CAPTURE") {
+    // Handle screen capture from student (only if not ignored)
+    if (m_clients[socket].ignored) {
+      // Silently discard - ignored students should not send screen captures
+      return;
+    }
+    
+    QString clientId = m_clients[socket].clientId;
+    QString studentId = m_clients[socket].studentId;
+    
+    QJsonObject data = obj["data"].toObject();
+    QString imageBase64 = data["image"].toString();
+    int width = data["width"].toInt(1920);
+    int height = data["height"].toInt(1080);
+    
+    // Decode base64 image data
+    QByteArray jpegData = QByteArray::fromBase64(imageBase64.toLatin1());
+    
+    // Cache the latest screen image
+    ClassServer::ScreenImage &cachedImage = m_clientScreens[clientId];
+    cachedImage.jpegData = jpegData;
+    cachedImage.width = width;
+    cachedImage.height = height;
+    cachedImage.timestamp = QDateTime::currentMSecsSinceEpoch();
+    
+    // Emit signal for UI to update
+    emit screenCaptureReceived(clientId, studentId, jpegData, width, height);
   } else {
     sendResponse(socket, "ERROR", {{"reason", "Unknown command: " + type}});
   }
@@ -502,7 +529,15 @@ void ClassServer::handleSignInRequest(QSslSocket *socket, const QJsonObject &sig
   emit stateChanged(m_state);
   emit clientConnected(clientId, studentId, studentName);
   
+  // Send SIGN_IN_RESPONSE
   sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", true}, {"clientId", clientId}, {"className", m_groupName}, {"studentName", studentName}});
+  
+  // Send current screen config to the newly signed-in student
+  QJsonObject configData;
+  configData["interval"] = m_screenConfig.intervalMs;
+  configData["quality"] = m_screenConfig.jpgQuality;
+  sendResponse(socket, "SCREEN_CONFIG", configData);
+  
   TEACHER_DEBUG << "Student signed in:" << studentName << "(" << studentId << ")";
 }
 
@@ -566,6 +601,79 @@ bool ClassServer::isStudentIgnored(const QString &clientIdOrStudentId) const {
 
 void ClassServer::setAllowPublicChat(bool allow) {
   m_allowPublicChat = allow;
+}
+
+void ClassServer::setScreenConfig(int intervalMs, int jpgQuality) {
+  // Validate and clamp values
+  m_screenConfig.intervalMs = qBound(30000, intervalMs, 300000);  // 30s - 5min
+  m_screenConfig.jpgQuality = qBound(0, jpgQuality, 100);
+  
+  // Save original config for restoration when screen view closes
+  m_screenConfigOriginal = m_screenConfig;
+  
+  // Broadcast new config to all signed-in clients
+  QJsonObject configData;
+  configData["interval"] = m_screenConfig.intervalMs;
+  configData["quality"] = m_screenConfig.jpgQuality;
+  
+  for (auto &client : m_clients) {
+    if (client.signedIn && !client.ignored) {
+      sendResponse(client.socket, "SCREEN_CONFIG", configData);
+    }
+  }
+}
+
+void ClassServer::sendScreenConfigToClient(QSslSocket *socket) {
+  QJsonObject configData;
+  configData["interval"] = m_screenConfig.intervalMs;
+  configData["quality"] = m_screenConfig.jpgQuality;
+  sendResponse(socket, "SCREEN_CONFIG", configData);
+}
+
+void ClassServer::requestScreenCapture() {
+  // Send SCREEN_CAPTURE_REQUEST to all signed-in and non-ignored clients
+  for (auto &client : m_clients) {
+    if (client.signedIn && !client.ignored) {
+      sendResponse(client.socket, "SCREEN_CAPTURE_REQUEST", QJsonObject());
+      TEACHER_DEBUG << "Requested screen capture from client:" << client.clientId;
+      qDebug() << "[DEBUG] Requested screen capture from client:" << client.clientId;
+    }
+  }
+}
+
+void ClassServer::setFastScreenRefresh(const QString &clientId, bool enable) {
+  if (enable) {
+    // Add to active screen view clients
+    m_activeScreenViewClients.insert(clientId);
+    
+    // Temporarily set fast refresh for this specific client (1 second)
+    // Find the client socket
+    for (auto &client : m_clients) {
+      if (client.clientId == clientId && client.signedIn && !client.ignored) {
+        QJsonObject fastConfig;
+        fastConfig["interval"] = 1000;  // 1 second
+        fastConfig["quality"] = m_screenConfig.jpgQuality;
+        sendResponse(client.socket, "SCREEN_CONFIG", fastConfig);
+        TEACHER_DEBUG << "Set fast screen refresh for client:" << clientId;
+        qDebug() << "[DEBUG] Set fast screen refresh (1s) for client:" << clientId;
+        break;
+      }
+    }
+  } else {
+    // Remove from active screen view clients
+    m_activeScreenViewClients.remove(clientId);
+    
+    // Restore original refresh rate for this specific client
+    for (auto &client : m_clients) {
+      if (client.clientId == clientId && client.signedIn && !client.ignored) {
+        // Send original config
+        sendScreenConfigToClient(client.socket);
+        TEACHER_DEBUG << "Restored normal screen refresh for client:" << clientId;
+        qDebug() << "[DEBUG] Restored normal screen refresh for client:" << clientId;
+        break;
+      }
+    }
+  }
 }
 
 void ClassServer::broadcastChat(const QString &from, const QString &message) {

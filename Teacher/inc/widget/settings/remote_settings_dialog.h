@@ -18,6 +18,12 @@ public:
   int port() const;
   void setPort(int port);
 
+  int screenFlashTime() const;
+  void setScreenFlashTime(int seconds);
+
+  int jpgQuality() const;
+  void setJpgQuality(int quality);
+
 private slots:
   void on_btnOk_clicked();
   void on_btnCancel_clicked();

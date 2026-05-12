@@ -57,6 +57,8 @@ set(TEACHER_SOURCES
     inc/widget/student_viewer/student_viewer.h
     src/widget/student_viewer/student_viewer.cpp
     src/widget/student_viewer/student_viewer.ui
+    inc/widget/student_viewer/student_screen_widget.h
+    src/widget/student_viewer/student_screen_widget.cpp
     src/widget/chat/teacher_chat_widget.ui
     inc/widget/chat/teacher_chat_widget.h
     src/widget/chat/teacher_chat_widget.cpp

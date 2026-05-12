@@ -8,14 +8,15 @@ Client-side (Student)
 
 Server-side (Teacher / ClassServer)
 - The server parses `HEARTBEAT` messages and checks `handRaised`.
-- When a student's `handRaised` value changes, the server updates `ClientInfo::handRaised` and emits `studentHandStateChanged(clientId, raised)`.
+- When a student's `handRaised` value changes and the student is NOT ignored, the server updates `ClientInfo::handRaised` and emits `studentHandStateChanged(clientId, studentId, studentName, raised)`.
 - The server does not block heartbeats; hand state is ancillary data.
+- **Ignored students**: Hand state changes from ignored students are silently ignored and not broadcast.
 
 Teacher UI behavior
 - `StudentViewer` exposes checkboxes in Global Control:
   - `Allow Student Raise Hand` (when unchecked, teacher ignores `studentHandStateChanged` events)
   - `Show Hand Notifications` (when checked, teacher shows a popup when a student's hand state changes)
-- `MainWindow` subscribes to `studentHandStateChanged` and forwards the event to `StudentViewer::onStudentHandStateChanged` for visual updates if `Allow Student Raise Hand` is enabled, and will show popups if `Show Hand Notifications` is enabled.
+- `MainWindow` subscribes to `studentHandStateChanged(clientId, studentId, studentName, raised)` and forwards the event to `StudentViewer::onStudentHandStateChanged(clientId, studentId, studentName, raised)` for visual updates if `Allow Student Raise Hand` is enabled, and will show popups with studentName if `Show Hand Notifications` is enabled.
 
 Notes
 - Hand state is tied to the client's heartbeat timing; UI will reflect state immediately on the client side, but teacher sees changes only when a heartbeat arrives.

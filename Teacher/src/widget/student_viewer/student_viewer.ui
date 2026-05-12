@@ -153,6 +153,52 @@
           <property name="bottomMargin">
            <number>3</number>
           </property>
+          <item>
+           <widget class="QLabel" name="lblSelected">
+            <property name="text">
+             <string>Selected: 0</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="btnScreenView">
+            <property name="text">
+             <string>Screen View</string>
+            </property>
+            <property name="toolTip">
+             <string>Open screen view for selected student</string>
+            </property>
+            <property name="enabled">
+             <bool>false</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="btnClearHand">
+            <property name="text">
+             <string>Clear Hand</string>
+            </property>
+            <property name="toolTip">
+             <string>Clear hand raised status for selected students</string>
+            </property>
+            <property name="enabled">
+             <bool>false</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="btnKick">
+            <property name="text">
+             <string>Kick</string>
+            </property>
+            <property name="toolTip">
+             <string>Toggle block status for selected students (click to block/unblock)</string>
+            </property>
+            <property name="enabled">
+             <bool>false</bool>
+            </property>
+           </widget>
+          </item>
          </layout>
         </widget>
        </item>

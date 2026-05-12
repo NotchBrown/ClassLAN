@@ -29,8 +29,9 @@ Message types (JSON, newline-delimited framing):
 
 Server behavior:
 - The server exposes a boolean flag `allowPublicChat` defaulting to the teacher configuration.
-- When `CHAT` is received from a signed-in client and `allowPublicChat` is true, the server broadcasts the `CHAT` (with `from`) to all signed-in clients and emits an internal `chatMessageReceived(from,message)` signal for the teacher UI.
+- When `CHAT` is received from a signed-in client and `allowPublicChat` is true and the client is NOT ignored, the server broadcasts the `CHAT` (with `from`) to all signed-in and non-ignored clients and emits an internal `chatMessageReceived(from,message)` signal for the teacher UI.
 - If `allowPublicChat` is false, the server may ignore or respond with an `ERROR` message to the sender.
+- **Ignored students**: Chat messages from ignored students are silently dropped. Ignored students do not receive broadcast chat messages from other clients.
 
 Client behavior (Student):
 - The client presents a chat UI that sends `CHAT` messages to the server using `ClassClient::sendChatMessage()`.

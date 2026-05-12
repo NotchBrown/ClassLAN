@@ -22,6 +22,7 @@ class ClassSettingsDialog;
 class TeacherChatWidget;
 class AboutWidget;
 class CertificateManager;
+class StudentScreenWidget;
 class QLabel;
 
 class MainWindow final : public QMainWindow {
@@ -56,6 +57,9 @@ private slots:
   void openAbout();
   void openQtAbout();
   void openCertificateManager();
+  void onScreenViewRequested(const QString &clientId, const QString &studentId);
+  void onScreenCaptureReceived(const QString &clientId, const QString &studentId, const QByteArray &jpegData, int width, int height);
+  void onScreenWindowClosed(const QString &clientId);
 
 private:
   void activateOrAddSubWindow(QWidget *widget, const QString &title);
@@ -85,4 +89,7 @@ private:
   // Status bar widgets
   QLabel *m_statusBarLeft = nullptr;
   QLabel *m_statusBarRight = nullptr;
+  
+  // Screen capture management
+  QMap<QString, QPointer<StudentScreenWidget>> m_screenWindows;
 };

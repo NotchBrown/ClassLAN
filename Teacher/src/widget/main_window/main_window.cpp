@@ -8,6 +8,7 @@
 #include "widget/settings/start_class_dialog.h"
 #include "widget/settings/certificate_manager.h"
 #include "widget/student_viewer/student_viewer.h"
+#include "widget/student_viewer/student_screen_widget.h"
 #include "widget/chat/teacher_chat_widget.h"
 #include "widget/about/about_widget.h"
 #include <QJsonObject>
@@ -43,20 +44,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
 
   connect(ui->actionManage_2, &QAction::triggered, this, &MainWindow::openClassManager);
   connect(ui->actionPath_Editor, &QAction::triggered, this, &MainWindow::openPathEditor);
-  // Add Class Settings action to Settings menu (ensure no duplicate)
-  if (!findChild<QAction*>("actionClassSettings")) {
-    QAction *actionClassSettings = new QAction("Class Settings", this);
-    actionClassSettings->setObjectName("actionClassSettings");
-    ui->menuSettings->addAction(actionClassSettings);
-    connect(actionClassSettings, &QAction::triggered, this, &MainWindow::openClassSettings);
-  }
-  // Add Certificate Manager action to Settings menu
-  if (!findChild<QAction*>("actionCertificateManager")) {
-    QAction *actionCertificateManager = new QAction("Certificates", this);
-    actionCertificateManager->setObjectName("actionCertificateManager");
-    ui->menuSettings->addAction(actionCertificateManager);
-    connect(actionCertificateManager, &QAction::triggered, this, &MainWindow::openCertificateManager);
-  }
+  connect(ui->actionClassSettings, &QAction::triggered, this, &MainWindow::openClassSettings);
+  connect(ui->actionCertificateManager, &QAction::triggered, this, &MainWindow::openCertificateManager);
   connect(ui->actionViewer, &QAction::triggered, this, &MainWindow::openStudentViewer);
   // Connect Chat action from UI if present
   if (ui->actionClassChat) {
@@ -66,17 +55,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   connect(ui->actionEnd, &QAction::triggered, this, &MainWindow::onEndClassTriggered);
   connect(ui->actionRemote, &QAction::triggered, this, &MainWindow::onRemoteTriggered);
   connect(ui->actionExit, &QAction::triggered, qApp, &QApplication::quit);
-  // Add Help menu with About actions
-  QMenu *helpMenu = new QMenu("Help", this);
-  QAction *actionAbout = new QAction("About", this);
-  actionAbout->setObjectName("actionAbout");
-  helpMenu->addAction(actionAbout);
-  QAction *actionAboutQt = new QAction("About Qt", this);
-  actionAboutQt->setObjectName("actionAboutQt");
-  helpMenu->addAction(actionAboutQt);
-  ui->menuBar->addMenu(helpMenu);
-  connect(actionAbout, &QAction::triggered, this, &MainWindow::openAbout);
-  connect(actionAboutQt, &QAction::triggered, this, &MainWindow::openQtAbout);
+  connect(ui->actionAbout, &QAction::triggered, this, &MainWindow::openAbout);
+  connect(ui->actionAboutQt, &QAction::triggered, this, &MainWindow::openQtAbout);
   connect(ui->actionListView, &QAction::triggered, this, &MainWindow::onListViewTriggered);
   connect(ui->actionThumbnailView, &QAction::triggered, this, &MainWindow::onThumbnailViewTriggered);
   connect(ui->actionControlPanel, &QAction::triggered, this, &MainWindow::onControlPanelTriggered);
@@ -94,6 +74,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   connect(m_classServer, qOverload<const QString&, const QString&>(&ClassServer::clientDisconnected), this, &MainWindow::onClientDisconnected);
   connect(m_classServer, qOverload<const QString&, const QString&, const QString&, bool>(&ClassServer::studentHandStateChanged), this, &MainWindow::onStudentHandStateChanged);
   connect(m_classServer, &ClassServer::chatMessageReceived, this, &MainWindow::onChatMessageReceived);
+  connect(m_classServer, &ClassServer::screenCaptureReceived, this, &MainWindow::onScreenCaptureReceived);
 
   updateWindowMenu();
 
@@ -214,6 +195,14 @@ void MainWindow::openStudentViewer() {
         m_studentViewerWidget->onStudentIgnoredChanged(clientId, studentId, ignored);
       }
     });
+    
+    // Screen view requests
+    connect(m_studentViewerWidget, &StudentViewer::screenViewRequested, this, &MainWindow::onScreenViewRequested);
+    
+    // Screen capture for student cards
+    connect(m_classServer, &ClassServer::screenCaptureReceived, m_studentViewerWidget, &StudentViewer::onScreenCaptureReceived);
+    connect(m_studentViewerWidget, &StudentViewer::refreshScreenRequested, m_classServer, &ClassServer::requestScreenCapture);
+    
     return;
   }
 
@@ -274,6 +263,17 @@ void MainWindow::onStartClassTriggered() {
           m_studentViewerWidget->setShowHandTip(m_showHandTip);
           m_studentViewerWidget->setAllowPublicChat(m_allowPublicChat);
         }
+        // Configure screen capture settings
+        QSettings settings("ClassLAN", "Teacher");
+        int screenFlashTimeSeconds = settings.value("Remote/screenFlashTime", 60).toInt();
+        int jpgQuality = settings.value("Remote/jpgQuality", 70).toInt();
+        int intervalMs = screenFlashTimeSeconds * 1000;
+        // Ensure bounds
+        intervalMs = qBound(30000, intervalMs, 300000);
+        jpgQuality = qBound(0, jpgQuality, 100);
+        if (m_classServer) {
+          m_classServer->setScreenConfig(intervalMs, jpgQuality);
+        }
         closeSubWindowForWidget(m_startClassDialog);
       } else {
         QMessageBox::warning(this, "Start Class", "Failed to start server");
@@ -330,6 +330,11 @@ void MainWindow::onClientDisconnected(const QString &clientId, const QString &st
   statusBar()->showMessage(QString("Client disconnected: %1").arg(clientId));
   if (m_studentViewerWidget) {
     m_studentViewerWidget->onClientDisconnected(clientId, studentId);
+  }
+  // Notify screen window of disconnection
+  auto it = m_screenWindows.find(clientId);
+  if (it != m_screenWindows.end() && it.value()) {
+    it.value()->onStudentDisconnected();
   }
 }
 
@@ -610,4 +615,74 @@ QString MainWindow::getLocalIpAddress() {
     ipAddress = QHostAddress(QHostAddress::LocalHost).toString();
   }
   return ipAddress;
+}
+
+void MainWindow::onScreenViewRequested(const QString &clientId, const QString &studentId) {
+  // Check if window already exists
+  auto it = m_screenWindows.find(clientId);
+  if (it != m_screenWindows.end() && it.value()) {
+    // Window already exists, activate it
+    ui->mdiArea->setActiveSubWindow(qobject_cast<QMdiSubWindow*>(it.value()->parentWidget()));
+    return;
+  }
+  
+  // Find student name from service
+  QString studentName = studentId;  // fallback to ID if name not found
+  QString error;
+  QStringList groups = m_studentService.groupNames(&error);
+  for (const QString &groupName : groups) {
+    QStringList classes = m_studentService.classNames(groupName, &error);
+    for (const QString &className : classes) {
+      QList<teacher::StudentRecord> students = m_studentService.students(groupName, className, &error);
+      for (const auto &student : students) {
+        if (student.studentId == studentId) {
+          studentName = student.name;
+          break;
+        }
+      }
+      if (studentName != studentId) break;
+    }
+    if (studentName != studentId) break;
+  }
+  
+  // Set fast refresh (1 second) for this client when screen window opens
+  if (m_classServer) {
+    m_classServer->setFastScreenRefresh(clientId, true);
+  }
+  
+  // Create new screen widget
+  auto *screenWidget = new StudentScreenWidget(clientId, studentId, studentName, this);
+  m_screenWindows[clientId] = screenWidget;
+  
+  // Add to MDI area
+  auto *subWindow = ui->mdiArea->addSubWindow(screenWidget);
+  subWindow->resize(800, 600);
+  screenWidget->show();
+  ui->mdiArea->setActiveSubWindow(subWindow);
+  
+  // Connect screen update signal
+  // (No direct connection needed here; ClassServer -> MainWindow -> StudentScreenWidget)
+  
+  // Cleanup when window is closed
+  connect(screenWidget, &StudentScreenWidget::closed, this, &MainWindow::onScreenWindowClosed);
+}
+
+void MainWindow::onScreenCaptureReceived(const QString &clientId, const QString &studentId,
+                                         const QByteArray &jpegData, int width, int height) {
+  auto it = m_screenWindows.find(clientId);
+  if (it != m_screenWindows.end() && it.value()) {
+    it.value()->updateScreenImage(jpegData, width, height);
+  }
+}
+
+void MainWindow::onScreenWindowClosed(const QString &clientId) {
+  // Restore normal refresh rate for this client when screen window closes
+  if (m_classServer) {
+    m_classServer->setFastScreenRefresh(clientId, false);
+  }
+  
+  auto it = m_screenWindows.find(clientId);
+  if (it != m_screenWindows.end()) {
+    m_screenWindows.erase(it);
+  }
 }
