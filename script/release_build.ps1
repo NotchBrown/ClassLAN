@@ -14,6 +14,7 @@ $qtPrefix = (Resolve-Path (Join-Path $QtBin "..")).Path
 $windeployqt = Join-Path $QtBin "windeployqt.exe"
 $qtVersionRoot = (Resolve-Path (Join-Path $qtPrefix "..")).Path
 $qtInstallRoot = (Resolve-Path (Join-Path $qtVersionRoot "..")).Path
+$Env:OPENSSL_ROOT_DIR = "Lib\openssl-prebuilt\mingw-w64-x86_64-openssl-3.6.2-2-any\mingw64"
 
 $mingwToolsRoot = Join-Path $qtInstallRoot "Tools"
 $mingwToolsBin = $null
@@ -93,7 +94,8 @@ function Invoke-ProjectBuild {
         "-G", "MinGW Makefiles",
         "-DCMAKE_BUILD_TYPE=Release",
         "-DCMAKE_PREFIX_PATH=$qtPrefix",
-        "-DENABLE_DEBUG_LOG=OFF"
+        "-DENABLE_DEBUG_LOG=OFF",
+        "-DCMAKE_CXX_FLAGS=-Werror"
     )
     if ($mingwMakeExe) {
         $cmakeArgs += "-DCMAKE_MAKE_PROGRAM=$mingwMakeExe"
@@ -110,6 +112,27 @@ function Invoke-ProjectBuild {
     }
 
     & $windeployqt --release --no-translations --compiler-runtime $exe.FullName
+
+    # Ensure OpenSSL runtime DLLs (libcrypto/libssl) are copied alongside the exe
+    if ($Env:OPENSSL_ROOT_DIR) {
+        $opensslRoot = $Env:OPENSSL_ROOT_DIR
+        if (-not [System.IO.Path]::IsPathRooted($opensslRoot)) { $opensslRoot = Join-Path $repoRoot $opensslRoot }
+        $opensslBinCandidate = Join-Path $opensslRoot "bin"
+        if (Test-Path $opensslBinCandidate) { $opensslBin = $opensslBinCandidate } else { $opensslBin = $opensslRoot }
+        if (Test-Path $opensslBin) {
+            $dlls = Get-ChildItem -Path $opensslBin -Filter "*.dll" -File -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Name -match 'libcrypto|libssl|ssleay32|libcrypto-|libssl-' }
+            $targetDir = Split-Path -Parent $exe.FullName
+            foreach ($dll in $dlls) {
+                try {
+                    Copy-Item -Path $dll.FullName -Destination $targetDir -Force -ErrorAction Stop
+                    Write-Host "Copied OpenSSL DLL: $($dll.Name) -> $targetDir"
+                } catch {
+                    Write-Warning "Failed to copy $($dll.Name): $_"
+                }
+            }
+        }
+    }
 
     Get-ChildItem -Path $InstallDir -Recurse -Include "*.obj","*.o","*.ilk","*.pdb","CMakeCache.txt","cmake_install.cmake" `
         -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue

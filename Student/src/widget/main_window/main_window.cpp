@@ -1,6 +1,7 @@
 #include "widget/main_window/main_window.h"
 #include "ui_main_window.h"
 #include "widget/settings/settings_widget.h"
+#include "widget/settings/certificate_manager.h"
 #include "widget/chat/chat_widget.h"
 #include "widget/connect/connect_widget.h"
 #include "widget/connect/sign_in_widget.h"
@@ -33,6 +34,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   QAction *actionSettings = findChild<QAction*>("actionSettings");
   if (actionSettings) {
     connect(actionSettings, &QAction::triggered, this, &MainWindow::onSettingsTriggered);
+  }
+
+  // Add Certificate Manager action to Settings menu
+  if (!findChild<QAction*>("actionCertificateManager")) {
+    QAction *actionCertificateManager = new QAction("Certificates", this);
+    actionCertificateManager->setObjectName("actionCertificateManager");
+    ui->menuSettings->addAction(actionCertificateManager);
+    connect(actionCertificateManager, &QAction::triggered, this, &MainWindow::openCertificateManager);
   }
 
   connect(ui->actionExit, &QAction::triggered, this, &MainWindow::onExitTriggered);
@@ -217,6 +226,17 @@ void MainWindow::openQtAbout() {
   QMessageBox::aboutQt(this);
 }
 
+void MainWindow::openCertificateManager() {
+  if (!m_certificateManager) {
+    m_certificateManager = new CertificateManager(this);
+    activateOrAddSubWindow(m_certificateManager, "Certificate Manager");
+    connect(m_certificateManager, &QObject::destroyed, this, [this]() { m_certificateManager = nullptr; });
+    return;
+  }
+
+  activateOrAddSubWindow(m_certificateManager, "Certificate Manager");
+}
+
 QString MainWindow::getLocalIpAddress() {
   QString ipAddress;
   QList<QHostAddress> ipAddressesList = QNetworkInterface::allAddresses();
@@ -279,6 +299,10 @@ void MainWindow::onSignedIn(const QString &clientId, const QString &className) {
   if (m_actionRaiseHand) m_actionRaiseHand->setEnabled(true);
   if (m_actionLowerHand) m_actionLowerHand->setEnabled(m_client ? m_client->isHandRaised() : false);
   if (m_actionDisconnect) m_actionDisconnect->setEnabled(true);
+  
+  // Update status bar to show Online
+  QString ipAddress = getLocalIpAddress();
+  m_statusBarRight->setText(QString("%1 | Online").arg(ipAddress));
 }
 
 void MainWindow::onSignInFailed(const QString &reason) {
@@ -292,6 +316,10 @@ void MainWindow::onDisconnected() {
   if (m_actionRaiseHand) m_actionRaiseHand->setEnabled(false);
   if (m_actionLowerHand) m_actionLowerHand->setEnabled(false);
   if (m_actionDisconnect) m_actionDisconnect->setEnabled(false);
+  
+  // Update status bar to show Offline
+  QString ipAddress = getLocalIpAddress();
+  m_statusBarRight->setText(QString("%1 | Offline").arg(ipAddress));
 }
 
 void MainWindow::onServerInitiatedDisconnect(const QString &reason) {

@@ -1,6 +1,4 @@
 [submodule "Lib/libvncserver"]
 	path = Lib/libvncserver
 	url = https://github.com/LibVNC/libvncserver.git
-[submodule "Lib/openssl"]
-	path = Lib/openssl
-	url = https://github.com/openssl/openssl
+

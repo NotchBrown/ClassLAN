@@ -38,3 +38,9 @@ AI 行为准则（必读，务必遵守）
 
 ——
 该文件为最小化说明，旨在让 AI 助手迅速上手并遵守变更约束。如需把某个子系统（例如 Teacher 的学生管理）拆成单独的 agent 指令或 skill，请在此处提出 PR。
+
+仓库自定义文件状态
+- **现状**: 仓库根目录包含 `AGENTS.md`；未检测到 `.github/copilot-instructions.md` 或任何 `SKILL.md` 文件（仅在 `Lib/libvncserver/.github` 中发现维护性 workflow 文件）。
+- **建议**: 若需项目级全局指令，可在 `.github/copilot-instructions.md` 中添加；若需封装常用工作流，可创建 `.github/skills/build-and-package/SKILL.md` 或 `.github/skills/protocol-change/SKILL.md`。
+- **注意**: 遵循“链接而非复制”原则 — 在自定义文件中请引用 `llm-memory/` 下的协议与设计文档，而不是复制其内容。
+- **联系方式**: 在创建或修改这些文件前，请在 PR 中 @ 维护者以便审查。

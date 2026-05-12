@@ -18,7 +18,7 @@ SignInWidget::SignInWidget(student::ClassClient *client, const QString &sessionT
   connect(ui->cancelButton, &QPushButton::clicked, this, &SignInWidget::onCancelClicked);
 
   connect(m_client, &student::ClassClient::stateChanged, this, &SignInWidget::onClientStateChanged);
-  connect(m_client, &student::ClassClient::signInSuccess, this, &SignInWidget::onSignInSuccess);
+  connect(m_client, qOverload<const QString&, const QString&, const QString&>(&student::ClassClient::signInSuccess), this, &SignInWidget::onSignInSuccess);
   connect(m_client, &student::ClassClient::signInFailed, this, &SignInWidget::onSignInFailed);
   connect(m_client, &student::ClassClient::disconnected, this, &SignInWidget::onDisconnected);
 
@@ -116,9 +116,10 @@ void SignInWidget::onClientStateChanged(int state) {
   }
 }
 
-void SignInWidget::onSignInSuccess(const QString &clientId, const QString &className) {
+void SignInWidget::onSignInSuccess(const QString &clientId, const QString &className, const QString &studentName) {
   ui->progressBar->setVisible(false);
-  QMessageBox::information(this, "Success", QString("Welcome, %1!\nClass: %2").arg(clientId, className));
+  QString displayName = studentName.isEmpty() ? clientId : studentName;
+  QMessageBox::information(this, "Success", QString("Welcome, %1!\nClass: %2").arg(displayName, className));
   emit signedIn(clientId, className);
   // Close the sign-in widget; if it is hosted in an MDI subwindow, close the subwindow too
   if (auto *sub = qobject_cast<QMdiSubWindow *>(parentWidget())) {

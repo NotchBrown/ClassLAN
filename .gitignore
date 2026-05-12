@@ -2,3 +2,5 @@ dist
 .VSCodeCounter
 .vscode
 .claude
+libvncserver
+openssl-prebuilt

@@ -23,6 +23,9 @@ set(STUDENT_SOURCES
     src/widget/settings/settings_widget.cpp
     inc/widget/settings/settings_widget.h
     src/widget/settings/settings_widget.ui
+    src/widget/settings/certificate_manager.cpp
+    inc/widget/settings/certificate_manager.h
+    src/widget/settings/certificate_manager.ui
     src/widget/connect/connect_widget.cpp
     inc/widget/connect/connect_widget.h
     src/widget/connect/connect_widget.ui
@@ -42,6 +45,20 @@ set(STUDENT_SOURCES
 
 qt_add_executable(ClassLANStudent WIN32 ${STUDENT_SOURCES})
 
+# OpenSSL support: prefer project-local prebuilt tree under Lib/openssl-prebuilt
+if(NOT DEFINED OPENSSL_ROOT_DIR)
+    if(EXISTS "${CMAKE_SOURCE_DIR}/Lib/openssl-prebuilt")
+        message(STATUS "Using prebuilt OpenSSL at ${CMAKE_SOURCE_DIR}/Lib/openssl-prebuilt")
+        set(OPENSSL_ROOT_DIR "${CMAKE_SOURCE_DIR}/Lib/openssl-prebuilt" CACHE PATH "OpenSSL root" FORCE)
+    endif()
+endif()
+
+find_package(OpenSSL REQUIRED)
+
+target_sources(ClassLANStudent PRIVATE
+        src/crypto/openssl_cert.cpp
+)
+
 target_include_directories(ClassLANStudent PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/inc
@@ -57,6 +74,8 @@ target_link_libraries(ClassLANStudent PRIVATE
     Qt6::Core
     Qt6::Widgets
     Qt6::Network
+    OpenSSL::Crypto
+    OpenSSL::SSL
 )
 
 if(ENABLE_DEBUG_LOG)

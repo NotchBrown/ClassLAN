@@ -6,6 +6,7 @@
 #include "widget/settings/remote_settings_dialog.h"
 #include "widget/settings/class_settings_dialog.h"
 #include "widget/settings/start_class_dialog.h"
+#include "widget/settings/certificate_manager.h"
 #include "widget/student_viewer/student_viewer.h"
 #include "widget/chat/teacher_chat_widget.h"
 #include "widget/about/about_widget.h"
@@ -49,6 +50,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
     ui->menuSettings->addAction(actionClassSettings);
     connect(actionClassSettings, &QAction::triggered, this, &MainWindow::openClassSettings);
   }
+  // Add Certificate Manager action to Settings menu
+  if (!findChild<QAction*>("actionCertificateManager")) {
+    QAction *actionCertificateManager = new QAction("Certificates", this);
+    actionCertificateManager->setObjectName("actionCertificateManager");
+    ui->menuSettings->addAction(actionCertificateManager);
+    connect(actionCertificateManager, &QAction::triggered, this, &MainWindow::openCertificateManager);
+  }
   connect(ui->actionViewer, &QAction::triggered, this, &MainWindow::openStudentViewer);
   // Connect Chat action from UI if present
   if (ui->actionClassChat) {
@@ -82,9 +90,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   connect(ui->mdiArea, &QMdiArea::subWindowActivated, this, &MainWindow::updateWindowMenu);
 
   connect(m_classServer, &ClassServer::stateChanged, this, &MainWindow::onServerStateChanged);
-  connect(m_classServer, &ClassServer::clientConnected, this, &MainWindow::onClientConnected);
-  connect(m_classServer, &ClassServer::clientDisconnected, this, &MainWindow::onClientDisconnected);
-  connect(m_classServer, &ClassServer::studentHandStateChanged, this, &MainWindow::onStudentHandStateChanged);
+  connect(m_classServer, qOverload<const QString&, const QString&, const QString&>(&ClassServer::clientConnected), this, &MainWindow::onClientConnected);
+  connect(m_classServer, qOverload<const QString&, const QString&>(&ClassServer::clientDisconnected), this, &MainWindow::onClientDisconnected);
+  connect(m_classServer, qOverload<const QString&, const QString&, const QString&, bool>(&ClassServer::studentHandStateChanged), this, &MainWindow::onStudentHandStateChanged);
   connect(m_classServer, &ClassServer::chatMessageReceived, this, &MainWindow::onChatMessageReceived);
 
   updateWindowMenu();
@@ -201,9 +209,9 @@ void MainWindow::openStudentViewer() {
     });
 
     // Server -> viewer: reflect ignore state changes in UI
-    connect(m_classServer, &ClassServer::studentIgnoredChanged, this, [this](const QString &clientId, bool ignored){
+    connect(m_classServer, qOverload<const QString&, const QString&, bool>(&ClassServer::studentIgnoredChanged), this, [this](const QString &clientId, const QString &studentId, bool ignored){
       if (m_studentViewerWidget) {
-        m_studentViewerWidget->onStudentIgnoredChanged(clientId, ignored);
+        m_studentViewerWidget->onStudentIgnoredChanged(clientId, studentId, ignored);
       }
     });
     return;
@@ -287,6 +295,11 @@ void MainWindow::onServerStateChanged() {
   ui->actionStart_Class_3->setEnabled(stopped);
   ui->actionEnd->setEnabled(!stopped);
 
+  // Update status bar right (Idle/InClass)
+  QString ipAddress = getLocalIpAddress();
+  QString statusText = stopped ? QString("%1 | Idle").arg(ipAddress) : QString("%1 | InClass").arg(ipAddress);
+  m_statusBarRight->setText(statusText);
+
   // Close viewer when server stops
   if (stopped) {
     if (m_studentViewerWidget) {
@@ -305,30 +318,32 @@ void MainWindow::onServerStateChanged() {
   }
 }
 
-void MainWindow::onClientConnected(const QString &clientId) {
-  statusBar()->showMessage(QString("Client connected: %1").arg(clientId));
+void MainWindow::onClientConnected(const QString &clientId, const QString &studentId, const QString &studentName) {
+  QString displayName = studentName.isEmpty() ? clientId : studentName;
+  statusBar()->showMessage(QString("Client connected: %1").arg(displayName));
   if (m_studentViewerWidget) {
-    m_studentViewerWidget->onClientConnected(clientId);
+    m_studentViewerWidget->onClientConnected(clientId, studentId, studentName);
   }
 }
 
-void MainWindow::onClientDisconnected(const QString &clientId) {
+void MainWindow::onClientDisconnected(const QString &clientId, const QString &studentId) {
   statusBar()->showMessage(QString("Client disconnected: %1").arg(clientId));
   if (m_studentViewerWidget) {
-    m_studentViewerWidget->onClientDisconnected(clientId);
+    m_studentViewerWidget->onClientDisconnected(clientId, studentId);
   }
 }
 
-void MainWindow::onStudentHandStateChanged(const QString &clientId, bool raised) {
+void MainWindow::onStudentHandStateChanged(const QString &clientId, const QString &studentId, const QString &studentName, bool raised) {
   if (!m_allowStudentHand) return; // ignore if not allowed
 
   // Forward to viewer for visual update
   if (m_studentViewerWidget) {
-    m_studentViewerWidget->onStudentHandStateChanged(clientId, raised);
+    m_studentViewerWidget->onStudentHandStateChanged(clientId, studentId, studentName, raised);
   }
 
   if (m_showHandTip) {
-    QString msg = QString("Student %1 %2 hand").arg(clientId, (raised ? "raised" : "lowered"));
+    QString displayName = studentName.isEmpty() ? studentId : studentName;
+    QString msg = QString("Student %1 %2 hand").arg(displayName, (raised ? "raised" : "lowered"));
     QMessageBox::information(this, "Student Hand", msg);
   }
 }
@@ -567,6 +582,17 @@ void MainWindow::openAbout() {
 
 void MainWindow::openQtAbout() {
   QMessageBox::aboutQt(this);
+}
+
+void MainWindow::openCertificateManager() {
+  if (!m_certificateManager) {
+    m_certificateManager = new CertificateManager(this);
+    activateOrAddSubWindow(m_certificateManager, "Certificate Manager");
+    connect(m_certificateManager, &QObject::destroyed, this, [this]() { m_certificateManager = nullptr; });
+    return;
+  }
+
+  activateOrAddSubWindow(m_certificateManager, "Certificate Manager");
 }
 
 QString MainWindow::getLocalIpAddress() {

@@ -4,9 +4,10 @@
 #include <QJsonObject>
 #include <QList>
 #include <QPair>
-#include <QTcpSocket>
+#include <QSslSocket>
 #include <QTimer>
 #include <memory>
+#include <QSslCertificate>
 
 #include "main.h"
 
@@ -46,11 +47,16 @@ public:
   void setHandRaised(bool raised);
   bool isHandRaised() const;
 
+  // SSL configuration
+  void setCaCertificate(const QSslCertificate &cert);
+  void setCaCertificatePath(const QString &path);
+  void setVerifySsl(bool verify);
+
 signals:
   void stateChanged(int state);
   void authSuccess(const QString &sessionToken);
   void authFailed(const QString &reason);
-  void signInSuccess(const QString &clientId, const QString &className);
+  void signInSuccess(const QString &clientId, const QString &className, const QString &studentName);
   void signInFailed(const QString &reason);
   void disconnected();
   // Emitted when the server explicitly sends a DISCONNECT frame with a reason
@@ -58,6 +64,7 @@ signals:
   void heartbeatTimeout();
   void handStateChanged(bool raised);
   void chatMessageReceived(const QString &from, const QString &message);
+  void sslErrors(const QList<QSslError> &errors);
 
 private slots:
   void onConnected();
@@ -67,13 +74,15 @@ private slots:
   void onHeartbeatTimer();
   void onConnectTimeout();
   void onReconnectTimer();
+  void onSslErrors(const QList<QSslError> &errors);
 
 private:
   void processMessage(const QByteArray &data);
   void sendMessage(const QString &type, const QJsonObject &data);
   void sendAuthRequest();
+  void configureSsl();
 
-  QTcpSocket m_socket;
+  QSslSocket m_socket;
   QByteArray m_readBuffer;
   QTimer m_heartbeatTimer;
   QTimer m_connectTimeoutTimer;
@@ -86,6 +95,7 @@ private:
   StudentIdentity m_identity;
   QString m_clientId;
   QString m_className;
+  QString m_studentName;
   
   ClientState m_state = ClientState::CS0_DISCONNECTED;
   
@@ -98,6 +108,11 @@ private:
   bool m_userInitiatedDisconnect = false;
   bool m_handRaised = false;
   QList<QPair<QString, QString>> m_chatBuffer;
+  
+  // SSL configuration
+  QSslCertificate m_caCertificate;
+  QString m_caCertificatePath;
+  bool m_verifySsl = true;
 };
 
 } // namespace student

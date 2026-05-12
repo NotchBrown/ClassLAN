@@ -35,6 +35,30 @@ if ($mingwToolsBin) {
     $env:PATH = "$QtBin;$env:PATH"
 }
 
+# Auto-detect prebuilt OpenSSL in the repository and set OPENSSL_ROOT_DIR and PATH.
+# This allows CMake to find the bundled OpenSSL under Lib\openssl-prebuilt automatically.
+if (-not $env:OPENSSL_ROOT_DIR) {
+    $prebuiltDir = Join-Path $repoRoot "Lib\openssl-prebuilt"
+    if (Test-Path $prebuiltDir) {
+        $candidates = Get-ChildItem -Path $prebuiltDir -Directory -ErrorAction SilentlyContinue
+        foreach ($cand in $candidates) {
+            $mingwDir = Join-Path $cand.FullName "mingw64"
+            if (Test-Path $mingwDir) {
+                $env:OPENSSL_ROOT_DIR = (Resolve-Path $mingwDir).Path
+                Write-Host "Auto-detected OPENSSL_ROOT_DIR: $env:OPENSSL_ROOT_DIR"
+                break
+            }
+        }
+    }
+}
+
+if ($env:OPENSSL_ROOT_DIR) {
+    $opensslBin = Join-Path $env:OPENSSL_ROOT_DIR "bin"
+    if (Test-Path $opensslBin) {
+        $env:PATH = "$opensslBin;$env:PATH"
+    }
+}
+
 $cmakeExe = (Get-Command cmake -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1)
 if (-not $cmakeExe) {
     $fallbackCmake = "D:\ProgramFile\CMake\bin\cmake.exe"
@@ -93,10 +117,16 @@ function Invoke-ProjectBuild {
         "-G", "MinGW Makefiles",
         "-DCMAKE_BUILD_TYPE=Debug",
         "-DCMAKE_PREFIX_PATH=$qtPrefix",
-        "-DENABLE_DEBUG_LOG=ON"
+        "-DENABLE_DEBUG_LOG=ON",
+        "-DCMAKE_CXX_FLAGS=-Werror"
     )
     if ($mingwMakeExe) {
         $cmakeArgs += "-DCMAKE_MAKE_PROGRAM=$mingwMakeExe"
+    }
+
+    # If OPENSSL_ROOT_DIR was auto-detected or provided in the environment, pass it to CMake.
+    if ($env:OPENSSL_ROOT_DIR) {
+        $cmakeArgs += "-DOPENSSL_ROOT_DIR=$env:OPENSSL_ROOT_DIR"
     }
 
     & $cmakeExe @cmakeArgs
@@ -109,7 +139,79 @@ function Invoke-ProjectBuild {
         throw "$ProjectName build finished but exe not found under $InstallDir"
     }
 
-    & $windeployqt --debug --no-translations --compiler-runtime $exe.FullName
+    Write-Host "Running windeployqt for $($exe.FullName)"
+    
+    # Check if Qt debug libraries are available
+    $hasDebugLibs = Test-Path (Join-Path $QtBin "Qt6Cored.dll")
+    $exeDir = Split-Path -Parent $exe.FullName
+
+    if ($hasDebugLibs) {
+        Write-Host "Debug Qt libraries found, using windeployqt --debug"
+        try {
+            & $windeployqt --debug --no-translations --compiler-runtime $exe.FullName
+        } catch {
+            Write-Warning "windeployqt failed: $_. Falling back to release libraries."
+            $hasDebugLibs = $false
+        }
+    }
+
+    # Fallback: copy release Qt libraries directly from Qt installation
+    if (-not $hasDebugLibs) {
+        Write-Host "Debug Qt libraries not found, copying release libraries from $QtBin"
+        
+        # Copy Qt DLLs
+        $qtDlls = @(
+            'Qt6Core.dll', 'Qt6Gui.dll', 'Qt6Widgets.dll', 'Qt6Network.dll',
+            'Qt6Sql.dll', 'Qt6PrintSupport.dll', 'Qt6Svg.dll', 'Qt6Xml.dll'
+        )
+        foreach ($dll in $qtDlls) {
+            $srcDll = Join-Path $QtBin $dll
+            if (Test-Path $srcDll) {
+                Copy-Item -Path $srcDll -Destination $exeDir -Force
+                Write-Host "Copied $dll"
+            }
+        }
+
+        # Copy plugin directories
+        $qtPluginsDir = Join-Path $qtPrefix "plugins"
+        $dirsToCopy = @('platforms', 'imageformats', 'iconengines', 'styles', 'sqldrivers', 'tls')
+        foreach ($d in $dirsToCopy) {
+            $src = Join-Path $qtPluginsDir $d
+            if (Test-Path $src) {
+                $dst = Join-Path $exeDir $d
+                New-Item -ItemType Directory -Path $dst -Force | Out-Null
+                Copy-Item -Path (Join-Path $src "*.dll") -Destination $dst -Force
+                Write-Host "Copied $d plugins"
+            }
+        }
+
+        # Copy libgcc and libstdc++ from MinGW
+        if ($mingwToolsBin) {
+            $mingwDlls = @('libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll')
+            foreach ($dll in $mingwDlls) {
+                $srcDll = Join-Path $mingwToolsBin $dll
+                if (Test-Path $srcDll) {
+                    Copy-Item -Path $srcDll -Destination $exeDir -Force
+                    Write-Host "Copied $dll"
+                }
+            }
+        }
+
+        # Copy OpenSSL DLLs
+        if ($env:OPENSSL_ROOT_DIR) {
+            $opensslBin = Join-Path $env:OPENSSL_ROOT_DIR "bin"
+            if (Test-Path $opensslBin) {
+                $opensslDlls = Get-ChildItem -Path $opensslBin -Filter "*.dll"
+                foreach ($dll in $opensslDlls) {
+                    Copy-Item -Path $dll.FullName -Destination $exeDir -Force
+                    Write-Host "Copied $($dll.Name)"
+                }
+            }
+        }
+    }
+
+    Get-ChildItem -Path $InstallDir -Recurse -Include "*.obj","*.o","*.ilk","*.pdb","CMakeCache.txt","cmake_install.cmake" `
+        -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
 }
 
 Remove-IfExists -PathValue $finalRoot

@@ -21,6 +21,7 @@ class ClassServer;
 class ClassSettingsDialog;
 class TeacherChatWidget;
 class AboutWidget;
+class CertificateManager;
 class QLabel;
 
 class MainWindow final : public QMainWindow {
@@ -46,14 +47,15 @@ private slots:
   void onServiceError(const QString &message);
   void updateWindowMenu();
   void onServerStateChanged();
-  void onClientConnected(const QString &clientId);
-  void onClientDisconnected(const QString &clientId);
-  void onStudentHandStateChanged(const QString &clientId, bool raised);
+  void onClientConnected(const QString &clientId, const QString &studentId, const QString &studentName);
+  void onClientDisconnected(const QString &clientId, const QString &studentId);
+  void onStudentHandStateChanged(const QString &clientId, const QString &studentId, const QString &studentName, bool raised);
   void onChatMessageReceived(const QString &from, const QString &message);
   void openTeacherChat();
   void onEndClassTriggered();
   void openAbout();
   void openQtAbout();
+  void openCertificateManager();
 
 private:
   void activateOrAddSubWindow(QWidget *widget, const QString &title);
@@ -72,6 +74,7 @@ private:
   ClassSettingsDialog *m_classSettingsWidget = nullptr;
   StartClassDialog *m_startClassDialog = nullptr;
   AboutWidget *m_aboutWidget = nullptr;
+  CertificateManager *m_certificateManager = nullptr;
   QList<QPair<QString, QString>> m_chatBuffer;
   QMenu *m_viewMenu = nullptr;
   int m_defaultPort = 8888;

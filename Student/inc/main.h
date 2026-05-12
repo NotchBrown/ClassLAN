@@ -53,7 +53,7 @@ inline QString debugLogDirPath() {
   }
 
   QDir dir(appData);
-  const QString relativePath = QStringLiteral("ClassLANDebug");
+  const QString relativePath = QStringLiteral("ClassLAN/log");
   if (!dir.exists(relativePath)) {
     dir.mkpath(relativePath);
   }

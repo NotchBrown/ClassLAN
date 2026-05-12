@@ -209,8 +209,7 @@ void StudentViewer::updateStudentView() {
   ui->studentContainer->updateGeometry();
 }
 
-void StudentViewer::onClientConnected(const QString &clientId) {
-  const QString studentId = clientId.section(':', 0, 0);
+void StudentViewer::onClientConnected(const QString &clientId, const QString &studentId, const QString &studentName) {
   if (studentId.isEmpty()) return;
   m_onlineSet.insert(studentId);
 
@@ -237,8 +236,8 @@ void StudentViewer::onClientConnected(const QString &clientId) {
   }
 }
 
-void StudentViewer::onClientDisconnected(const QString &clientId) {
-  const QString studentId = clientId.section(':', 0, 0);
+void StudentViewer::onClientDisconnected(const QString &clientId, const QString &studentId) {
+  Q_UNUSED(clientId);
   if (studentId.isEmpty()) return;
   m_onlineSet.remove(studentId);
 
@@ -256,15 +255,16 @@ void StudentViewer::onClientDisconnected(const QString &clientId) {
       if (it && it->data(Qt::UserRole).toString() == studentId) {
         QString base = it->text();
         if (base.contains("-")) base = base.section('-', 0, 0).trimmed();
-        it->setText(base + " - Offline");
+        QString status = m_ignoredSet.contains(studentId) ? QString("Offline [Kicked]") : QString("Offline");
+        it->setText(base + " - " + status);
         break;
       }
     }
   }
 }
 
-void StudentViewer::onStudentHandStateChanged(const QString &clientId, bool raised) {
-  const QString studentId = clientId.section(':', 0, 0);
+void StudentViewer::onStudentHandStateChanged(const QString &clientId, const QString &studentId, const QString &studentName, bool raised) {
+  Q_UNUSED(clientId);
   if (studentId.isEmpty()) return;
 
   // track hand state
@@ -356,8 +356,8 @@ void StudentViewer::onKickClicked() {
   emit kickRequested(ids);
 }
 
-void StudentViewer::onStudentIgnoredChanged(const QString &clientId, bool ignored) {
-  const QString studentId = clientId.section(':', 0, 0);
+void StudentViewer::onStudentIgnoredChanged(const QString &clientId, const QString &studentId, bool ignored) {
+  Q_UNUSED(clientId);
   if (studentId.isEmpty()) return;
 
   if (ignored) m_ignoredSet.insert(studentId); else m_ignoredSet.remove(studentId);

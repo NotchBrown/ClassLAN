@@ -27,7 +27,7 @@ private slots:
   void onSignInClicked();
   void onCancelClicked();
   void onClientStateChanged(int state);
-  void onSignInSuccess(const QString &clientId, const QString &className);
+  void onSignInSuccess(const QString &clientId, const QString &className, const QString &studentName);
   void onSignInFailed(const QString &reason);
   void onDisconnected();
 

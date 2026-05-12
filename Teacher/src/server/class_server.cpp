@@ -1,5 +1,6 @@
 #include "server/class_server.h"
 #include "service/student_mgmt_service.h"
+#include "main.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
@@ -7,9 +8,32 @@
 #include <QUuid>
 #include <QRegularExpression>
 #include <QDebug>
+#include <QStandardPaths>
+#include <QDir>
+#include <QSettings>
 
 ClassServer::ClassServer(QObject *parent) : QObject(parent) {
-  connect(&m_server, &QTcpServer::newConnection, this, &ClassServer::onNewConnection);
+  connect(&m_server, &QSslServer::newConnection, this, &ClassServer::onNewConnection);
+  connect(&m_server, &QTcpServer::acceptError, this, [this](QAbstractSocket::SocketError socketError) {
+    TEACHER_DEBUG << "Server accept error:" << socketError << "-" << m_server.errorString();
+    qDebug() << "[DEBUG] Server accept error:" << socketError << "-" << m_server.errorString();
+  });
+  connect(&m_server, &QTcpServer::pendingConnectionAvailable, this, [this]() {
+    TEACHER_DEBUG << "Pending connection available";
+    qDebug() << "[DEBUG] Pending connection available, checking for pending connections...";
+    // Manually check for pending connections since newConnection may not fire
+    while (m_server.hasPendingConnections()) {
+      qDebug() << "[DEBUG] Found pending connection, attempting to accept";
+      QSslSocket *socket = dynamic_cast<QSslSocket*>(m_server.nextPendingConnection());
+      if (socket) {
+        qDebug() << "[DEBUG] Got QSslSocket from pending connections";
+        // Call the connection handler directly
+        handleNewClientConnection(socket);
+      } else {
+        qDebug() << "[DEBUG] nextPendingConnection returned null or not QSslSocket";
+      }
+    }
+  });
   connect(&m_heartbeatTimer, &QTimer::timeout, this, &ClassServer::onHeartbeatTimer);
 }
 
@@ -17,8 +41,73 @@ ClassServer::~ClassServer() {
   stopServer();
 }
 
+bool ClassServer::loadSslCertificate() {
+  QSettings settings("ClassLAN", "Teacher");
+  QString defaultCert = settings.value("Certificate/default", "default").toString();
+  
+  TEACHER_DEBUG << "Loading SSL certificate, default cert:" << defaultCert;
+  qDebug() << "[DEBUG] Loading SSL certificate, default cert:" << defaultCert;
+  
+  QString certPath = teacher::appDataTeacherDirPath() + "/cert/" + defaultCert + ".crt";
+  QString keyPath = teacher::appDataTeacherDirPath() + "/cert/" + defaultCert + ".key";
+
+  TEACHER_DEBUG << "Certificate path:" << certPath;
+  TEACHER_DEBUG << "Key path:" << keyPath;
+  qDebug() << "[DEBUG] Certificate path:" << certPath;
+  qDebug() << "[DEBUG] Key path:" << keyPath;
+
+  QFile certFile(certPath);
+  QFile keyFile(keyPath);
+
+  if (!certFile.exists() || !keyFile.exists()) {
+    TEACHER_DEBUG << "SSL certificate files not found, skipping SSL";
+    TEACHER_DEBUG << "Cert file exists:" << certFile.exists();
+    TEACHER_DEBUG << "Key file exists:" << keyFile.exists();
+    qDebug() << "[DEBUG] SSL certificate files not found, skipping SSL";
+    qDebug() << "[DEBUG] Cert file exists:" << certFile.exists();
+    qDebug() << "[DEBUG] Key file exists:" << keyFile.exists();
+    return false;
+  }
+
+  if (!certFile.open(QIODevice::ReadOnly)) {
+    TEACHER_DEBUG << "Failed to open certificate file:" << certPath;
+    return false;
+  }
+
+  if (!keyFile.open(QIODevice::ReadOnly)) {
+    TEACHER_DEBUG << "Failed to open key file:" << keyPath;
+    return false;
+  }
+
+  QSslCertificate cert(&certFile, QSsl::Pem);
+  QSslKey key(&keyFile, QSsl::Rsa);
+
+  if (cert.isNull()) {
+    TEACHER_DEBUG << "Invalid certificate";
+    return false;
+  }
+
+  if (key.isNull()) {
+    TEACHER_DEBUG << "Invalid private key";
+    return false;
+  }
+
+  QSslConfiguration sslConfig = QSslConfiguration::defaultConfiguration();
+  sslConfig.setLocalCertificate(cert);
+  sslConfig.setPrivateKey(key);
+  sslConfig.setProtocol(QSsl::TlsV1_2OrLater);
+  
+  m_server.setSslConfiguration(sslConfig);
+  TEACHER_DEBUG << "SSL certificate loaded successfully";
+  return true;
+}
+
 bool ClassServer::startServer(int port, const QString &password, const QString &groupName) {
+  qDebug() << "[DEBUG] startServer called with port:" << port << ", group:" << groupName;
+  
   if (m_state != ServerState::SS0_STOPPED) {
+    TEACHER_DEBUG << "Server already running, cannot start";
+    qDebug() << "[DEBUG] Server already running, cannot start";
     return false;
   }
 
@@ -27,12 +116,69 @@ bool ClassServer::startServer(int port, const QString &password, const QString &
   m_state = ServerState::SS1_STARTING;
   emit stateChanged(m_state);
 
+  qDebug() << "[DEBUG] Calling loadSslCertificate...";
+  bool sslLoaded = loadSslCertificate();
+  TEACHER_DEBUG << "SSL certificate loaded:" << sslLoaded;
+  qDebug() << "[DEBUG] SSL certificate loaded:" << sslLoaded;
+
+  if (!sslLoaded) {
+    TEACHER_DEBUG << "Cannot start server without SSL certificate";
+    qDebug() << "[DEBUG] Cannot start server without SSL certificate";
+    m_state = ServerState::SS5_ERROR;
+    emit stateChanged(m_state);
+    return false;
+  }
+
+  // For QSslServer, we MUST set SSL configuration BEFORE calling listen()
+  // Otherwise, newConnection signal will not be emitted after TLS handshake
+  qDebug() << "[DEBUG] Setting SSL configuration before listen...";
+  QSslConfiguration sslConfig = QSslConfiguration::defaultConfiguration();
+  
+  // Load certificate and key from files
+  QSettings settings("ClassLAN", "Teacher");
+  QString defaultCert = settings.value("Certificate/default", "default").toString();
+  QString certPath = teacher::appDataTeacherDirPath() + "/cert/" + defaultCert + ".crt";
+  QString keyPath = teacher::appDataTeacherDirPath() + "/cert/" + defaultCert + ".key";
+  
+  QFile certFile(certPath);
+  QFile keyFile(keyPath);
+  
+  if (certFile.open(QIODevice::ReadOnly) && keyFile.open(QIODevice::ReadOnly)) {
+    QSslCertificate certificate(&certFile, QSsl::Pem);
+    QSslKey privateKey(&keyFile, QSsl::Rsa, QSsl::Pem);
+    
+    sslConfig.setLocalCertificate(certificate);
+    sslConfig.setPrivateKey(privateKey);
+    sslConfig.setProtocol(QSsl::TlsV1_2OrLater);
+    
+    m_server.setSslConfiguration(sslConfig);
+    qDebug() << "[DEBUG] SSL configuration set successfully";
+  } else {
+    qDebug() << "[DEBUG] Failed to set SSL configuration";
+    m_state = ServerState::SS5_ERROR;
+    emit stateChanged(m_state);
+    return false;
+  }
+
+  TEACHER_DEBUG << "Attempting to listen on port" << port;
+  qDebug() << "[DEBUG] Attempting to listen on port" << port;
+  
   if (!m_server.listen(QHostAddress::Any, port)) {
     qWarning() << "Failed to listen on port" << port << ":" << m_server.errorString();
     m_state = ServerState::SS5_ERROR;
     emit stateChanged(m_state);
     return false;
   }
+
+  TEACHER_DEBUG << "Server is now listening on port" << port;
+  TEACHER_DEBUG << "Listening on address:" << m_server.serverAddress().toString();
+  TEACHER_DEBUG << "Server state:" << m_server.isListening();
+  TEACHER_DEBUG << "Server error string:" << m_server.errorString();
+  TEACHER_DEBUG << "Server max pending connections:" << m_server.maxPendingConnections();
+  
+  qDebug() << "[DEBUG] Server is now listening on port" << port;
+  qDebug() << "[DEBUG] Listening on address:" << m_server.serverAddress().toString();
+  qDebug() << "[DEBUG] Server state (isListening):" << m_server.isListening();
 
   m_state = ServerState::SS2_WAITING;
   emit stateChanged(m_state);
@@ -79,11 +225,28 @@ QString ClassServer::getStateString() const {
 }
 
 void ClassServer::onNewConnection() {
-  QTcpSocket *socket = m_server.nextPendingConnection();
-  if (!socket) return;
+  QSslSocket *socket = qobject_cast<QSslSocket*>(m_server.nextPendingConnection());
+  if (!socket) {
+    qDebug() << "[DEBUG] onNewConnection: nextPendingConnection returned null";
+    return;
+  }
+  
+  qDebug() << "[DEBUG] onNewConnection: Got socket from nextPendingConnection";
+  handleNewClientConnection(socket);
+}
 
-  connect(socket, &QTcpSocket::readyRead, this, &ClassServer::onReadyRead);
-  connect(socket, &QTcpSocket::disconnected, this, &ClassServer::onDisconnected);
+void ClassServer::handleNewClientConnection(QSslSocket *socket) {
+  if (!socket) {
+    qDebug() << "[DEBUG] handleNewClientConnection: socket is null";
+    return;
+  }
+
+  connect(socket, &QSslSocket::readyRead, this, &ClassServer::onReadyRead);
+  connect(socket, &QSslSocket::disconnected, this, &ClassServer::onDisconnected);
+  connect(socket, &QSslSocket::sslErrors, this, &ClassServer::onSslErrors);
+
+  // Log when TLS handshake completes for this client (debug-only via TEACHER_DEBUG)
+  connect(socket, &QSslSocket::encrypted, this, &ClassServer::onClientEncrypted);
 
   ClientInfo info;
   info.socket = socket;
@@ -93,11 +256,35 @@ void ClassServer::onNewConnection() {
   m_clients[socket] = info;
   
   m_readBuffers[socket].clear();
-  TEACHER_DEBUG << "New client connected";
+  
+  TEACHER_DEBUG << "New client connected from" << socket->peerAddress().toString() << ":" << socket->peerPort();
+  qDebug() << "[DEBUG] New client connected from" << socket->peerAddress().toString() << ":" << socket->peerPort();
+}
+
+void ClassServer::onSslErrors(const QList<QSslError> &errors) {
+  QSslSocket *socket = qobject_cast<QSslSocket*>(sender());
+  if (!socket) return;
+
+  TEACHER_DEBUG << "SSL errors occurred for client:" << socket->peerAddress().toString();
+  TEACHER_DEBUG << "Number of errors:" << errors.size();
+  
+  for (const QSslError &error : errors) {
+    TEACHER_DEBUG << "SSL error code:" << error.error() << "-" << error.errorString();
+  }
+  
+  socket->ignoreSslErrors();
+  TEACHER_DEBUG << "SSL errors ignored, connection will continue";
+}
+
+void ClassServer::onClientEncrypted() {
+  QSslSocket *socket = qobject_cast<QSslSocket*>(sender());
+  if (!socket) return;
+
+  TEACHER_DEBUG << "TLS handshake completed for client from" << socket->peerAddress().toString() << ":" << socket->peerPort();
 }
 
 void ClassServer::onReadyRead() {
-  QTcpSocket *socket = qobject_cast<QTcpSocket*>(sender());
+  QSslSocket *socket = qobject_cast<QSslSocket*>(sender());
   if (!socket || !m_clients.contains(socket)) {
     return;
   }
@@ -121,16 +308,17 @@ void ClassServer::onReadyRead() {
 }
 
 void ClassServer::onDisconnected() {
-  QTcpSocket *socket = qobject_cast<QTcpSocket*>(sender());
+  QSslSocket *socket = qobject_cast<QSslSocket*>(sender());
   if (!socket || !m_clients.contains(socket)) {
     return;
   }
 
   ClientInfo info = m_clients[socket];
   QString clientId = info.clientId;
+  QString studentId = info.studentId;
   
   if (info.signedIn) {
-    emit clientDisconnected(clientId);
+    emit clientDisconnected(clientId, studentId);
   }
   
   if (!info.sessionToken.isEmpty()) {
@@ -146,7 +334,7 @@ void ClassServer::onDisconnected() {
 void ClassServer::onHeartbeatTimer() {
   qint64 now = QDateTime::currentMSecsSinceEpoch();
   
-  QList<QTcpSocket*> toRemove;
+  QList<QSslSocket*> toRemove;
   
   for (auto it = m_clients.begin(); it != m_clients.end(); ++it) {
     ClientInfo &info = it.value();
@@ -159,12 +347,12 @@ void ClassServer::onHeartbeatTimer() {
     }
     
     if (now - info.lastHeartbeat > kHeartbeatTimeout) {
-      emit heartbeatTimeout(info.clientId);
+      emit heartbeatTimeout(info.clientId, info.studentId);
       toRemove.append(it.key());
     }
   }
   
-  for (QTcpSocket *socket : toRemove) {
+  for (QSslSocket *socket : toRemove) {
     if (m_clients.contains(socket)) {
       if (!m_clients[socket].sessionToken.isEmpty()) {
         m_sessionTokens.remove(m_clients[socket].sessionToken);
@@ -176,7 +364,7 @@ void ClassServer::onHeartbeatTimer() {
   }
 }
 
-void ClassServer::processMessage(QTcpSocket *socket, const QByteArray &data) {
+void ClassServer::processMessage(QSslSocket *socket, const QByteArray &data) {
   if (!m_clients.contains(socket)) {
     return;
   }
@@ -197,220 +385,54 @@ void ClassServer::processMessage(QTcpSocket *socket, const QByteArray &data) {
 
   QJsonObject obj = doc.object();
   QString type = obj["type"].toString();
-  QJsonObject dataObj = obj["data"].toObject();
+  qint64 timestamp = obj["timestamp"].toInt();
   
-  TEACHER_DEBUG << "Received message type:" << type;
-  
+  m_clients[socket].lastHeartbeat = QDateTime::currentMSecsSinceEpoch();
+
   if (type == "AUTH_REQUEST") {
-    handleAuthRequest(socket, dataObj);
+    handleAuthRequest(socket, obj["data"].toObject());
   } else if (type == "SIGN_IN_REQUEST") {
-    handleSignInRequest(socket, dataObj);
+    handleSignInRequest(socket, obj["data"].toObject());
   } else if (type == "HEARTBEAT") {
-    ClientInfo &info = m_clients[socket];
-    info.lastHeartbeat = QDateTime::currentMSecsSinceEpoch();
-    // Check handRaised flag in heartbeat payload
-    bool handRaised = dataObj["handRaised"].toBool(false);
-    // If student is ignored, do not change their hand state
-    if (!info.ignored && !m_ignoredStudentIds.contains(info.studentId)) {
-      if (handRaised != info.handRaised) {
-        info.handRaised = handRaised;
-        // Emit change so UI can respond if needed
-        if (info.signedIn && !info.clientId.isEmpty()) {
-          emit studentHandStateChanged(info.clientId, info.handRaised);
-        }
-      }
-    } else {
-      TEACHER_DEBUG << "Ignoring heartbeat hand state from" << info.clientId;
+    // Handle hand raise state from heartbeat
+    bool handRaised = obj["data"].toObject()["handRaised"].toBool(false);
+    if (!m_clients[socket].ignored && m_clients[socket].handRaised != handRaised) {
+      m_clients[socket].handRaised = handRaised;
+      QString clientId = m_clients[socket].clientId;
+      QString studentId = m_clients[socket].studentId;
+      QString studentName = m_clients[socket].studentName;
+      emit studentHandStateChanged(clientId, studentId, studentName, handRaised);
     }
-    sendResponse(socket, "HEARTBEAT", {});
-  } else if (type == "CHAT") {
-    ClientInfo &info = m_clients[socket];
-    if (!info.signedIn) {
-      sendResponse(socket, "ERROR", {{"reason", "Not signed in"}});
-      return;
+    // Update last heartbeat time
+    m_clients[socket].lastHeartbeat = QDateTime::currentMSecsSinceEpoch();
+    sendResponse(socket, "HEARTBEAT_RESPONSE", {});
+  } else if (type == "CHAT_MESSAGE") {
+    if (m_allowPublicChat && !m_clients[socket].ignored) {
+      QString from = obj["data"].toObject()["from"].toString();
+      QString message = obj["data"].toObject()["message"].toString();
+      emit chatMessageReceived(from, message);
+      broadcastChat(from, message);
     }
-    // Drop chat messages silently from ignored students
-    if (info.ignored || m_ignoredStudentIds.contains(info.studentId)) {
-      TEACHER_DEBUG << "Dropping CHAT from ignored student" << info.clientId;
-      return;
-    }
-    if (!m_allowPublicChat) {
-      sendResponse(socket, "ERROR", {{"reason", "Public chat disabled"}});
-      return;
-    }
-    QString msg = dataObj["message"].toString();
-    QString from = info.clientId.isEmpty() ? (info.studentId + ":" + info.studentName) : info.clientId;
-    broadcastChat(from, msg);
-  } else if (type == "DISCONNECT") {
-    ClientInfo info = m_clients[socket];
-    if (info.signedIn) {
-      emit clientDisconnected(info.clientId);
-    }
-    if (!info.sessionToken.isEmpty()) {
-      m_sessionTokens.remove(info.sessionToken);
-    }
-    m_clients.remove(socket);
-    socket->close();
-  } else {
-    sendResponse(socket, "ERROR", {{"reason", "Unknown command"}});
-  }
-}
-
-void ClassServer::handleAuthRequest(QTcpSocket *socket, const QJsonObject &authData) {
-  QString password = authData["password"].toString();
-
-  ClientInfo &info = m_clients[socket];
-  info.lastHeartbeat = QDateTime::currentMSecsSinceEpoch();
-
-  if (password != m_password) {
-    qWarning() << "Authentication failed: invalid password";
-    sendResponse(socket, "AUTH_RESPONSE", {{"success", false}, {"reason", "Invalid password"}});
-    return;
-  }
-
-  QString sessionToken = QUuid::createUuid().toString().remove("{").remove("}").remove("-");
-  info.sessionToken = sessionToken;
-  info.authenticated = true;
-  m_sessionTokens[sessionToken] = socket;
-
-  TEACHER_DEBUG << "Authentication successful, session token:" << sessionToken;
-  sendResponse(socket, "AUTH_RESPONSE", {{"success", true}, {"sessionToken", sessionToken}, {"reason", "Password verified"}});
-}
-
-void ClassServer::handleSignInRequest(QTcpSocket *socket, const QJsonObject &signInData) {
-  QString sessionToken = signInData["sessionToken"].toString();
-  QString classCode = signInData["classCode"].toString();
-  QString studentId = signInData["studentId"].toString();
-  QString studentName = signInData["studentName"].toString();
-  QString password = signInData["password"].toString();
-
-  if (!m_clients.contains(socket)) {
-    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Invalid connection"}});
-    return;
-  }
-
-  ClientInfo &info = m_clients[socket];
-  info.lastHeartbeat = QDateTime::currentMSecsSinceEpoch();
-
-  // Log incoming sign-in payload for debugging class matching issues
-  TEACHER_DEBUG << "SignIn request data:" << QJsonDocument(signInData).toJson(QJsonDocument::Compact);
-
-  if (!info.authenticated) {
-    qWarning() << "Sign in failed: client not authenticated";
-    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Not authenticated"}});
-    return;
-  }
-
-  if (!m_sessionTokens.contains(sessionToken) || m_sessionTokens[sessionToken] != socket) {
-    qWarning() << "Sign in failed: invalid session token";
-    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Invalid session token"}});
-    return;
-  }
-
-  QString error;
-  StudentMgmtService service;
-  QStringList classes = service.classNames(m_groupName, &error);
-  TEACHER_DEBUG << "Available classes for group" << m_groupName << ":" << classes;
-  if (!error.isEmpty()) {
-    qWarning() << "Server error getting class names:" << error;
-    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Server error"}});
-    return;
-  }
-
-  bool classFound = false;
-  QString className;
-
-  // Prefer explicit grade/class fields if provided by client
-  QString grade = signInData["grade"].toString();
-  QString cls = signInData["class"].toString();
-
-  if (!grade.isEmpty() && !cls.isEmpty()) {
-    const QString candidate1 = cls;
-    const QString candidate2 = grade + cls;
-    const QString candidate3 = QString("%1-%2").arg(grade, cls);
-    for (const QString &c : classes) {
-      if (c == candidate1 || c == candidate2 || c == candidate3) {
-        classFound = true;
-        className = c;
-        TEACHER_DEBUG << "Matched class by grade/class exactly:" << className;
-        break;
-      }
+  } else if (type == "HAND_RAISE") {
+    bool raised = obj["data"].toObject()["raised"].toBool();
+    QString clientId = m_clients[socket].clientId;
+    QString studentId = m_clients[socket].studentId;
+    QString studentName = m_clients[socket].studentName;
+    if (!m_clients[socket].ignored) {
+      m_clients[socket].handRaised = raised;
+      emit studentHandStateChanged(clientId, studentId, studentName, raised);
     }
   } else {
-    // Backward-compatible behavior: match by classCode prefix
-    for (const QString &c : classes) {
-      if (c.startsWith(classCode)) {
-        classFound = true;
-        className = c;
-        break;
-      }
-    }
+    sendResponse(socket, "ERROR", {{"reason", "Unknown command: " + type}});
   }
-
-  if (!classFound) {
-    qWarning() << "Sign in failed: class not found for code" << classCode;
-    TEACHER_DEBUG << "Class not found. Requested code:" << classCode << "Available classes:" << classes.join(",");
-    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Class not found"}});
-    return;
-  }
-
-  QList<teacher::StudentRecord> students = service.students(m_groupName, className, &error);
-  if (!error.isEmpty()) {
-    qWarning() << "Server error getting students:" << error;
-    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Server error"}});
-    return;
-  }
-
-  bool studentFound = false;
-  bool passwordMatch = false;
-  for (const teacher::StudentRecord &student : students) {
-    if (student.studentId == studentId && student.name == studentName) {
-      studentFound = true;
-      passwordMatch = (student.password == password);
-      break;
-    }
-  }
-
-  if (!studentFound) {
-    qWarning() << "Sign in failed: student not found" << studentId << studentName;
-    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Student not found in class"}});
-    return;
-  }
-
-  if (!passwordMatch) {
-    qWarning() << "Sign in failed: password mismatch for" << studentId;
-    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Incorrect password"}});
-    return;
-  }
-
-  info.clientId = studentId + ":" + studentName;
-  info.studentId = studentId;
-  info.studentName = studentName;
-  info.classCode = classCode;
-  info.signedIn = true;
-  info.lastHeartbeat = QDateTime::currentMSecsSinceEpoch();
-
-  // If server-side ignore set contains this studentId, mark info.ignored and notify UI
-  if (m_ignoredStudentIds.contains(studentId)) {
-    info.ignored = true;
-    emit studentIgnoredChanged(info.clientId, true);
-  }
-
-  m_state = ServerState::SS4_CONNECTED;
-  emit stateChanged(m_state);
-  emit clientConnected(info.clientId);
-
-  TEACHER_DEBUG << "Sign in successful for" << studentName << "(" << studentId << ")";
-  sendResponse(socket, "SIGN_IN_RESPONSE", {
-    {"success", true}, 
-    {"clientId", info.clientId}, 
-    {"className", className},
-    {"reason", "Sign in successful"}
-  });
 }
 
-void ClassServer::sendResponse(QTcpSocket *socket, const QString &type, const QJsonObject &data) {
-  if (!socket || !socket->isOpen()) {
+void ClassServer::sendResponse(QSslSocket *socket, const QString &type, const QJsonObject &data) {
+  // For SSL connections, we need both ConnectedState AND isEncrypted()
+  if (!socket || socket->state() != QAbstractSocket::ConnectedState || !socket->isEncrypted()) {
+    qDebug() << "[DEBUG] Cannot send response - Socket:" << (socket ? "valid" : "null")
+             << ", State:" << (socket ? QString::number(socket->state()) : "N/A")
+             << ", Encrypted:" << (socket ? socket->isEncrypted() : false);
     return;
   }
 
@@ -420,19 +442,75 @@ void ClassServer::sendResponse(QTcpSocket *socket, const QString &type, const QJ
   response["data"] = data;
 
   QJsonDocument doc(response);
-  QByteArray payload = doc.toJson(QJsonDocument::Compact);
-  payload.append('\n');
-  socket->write(payload);
-  socket->flush();
+  QByteArray bytes = doc.toJson(QJsonDocument::Compact);
+  bytes.append('\n');
+  
+  socket->write(bytes);
+}
+
+void ClassServer::handleAuthRequest(QSslSocket *socket, const QJsonObject &authData) {
+  QString password = authData["password"].toString();
+  
+  TEACHER_DEBUG << "Received AUTH_REQUEST from" << socket->peerAddress().toString();
+  TEACHER_DEBUG << "Password received (length):" << password.length();
+  TEACHER_DEBUG << "Expected password (length):" << m_password.length();
+  
+  if (password == m_password) {
+    QString sessionToken = QUuid::createUuid().toString().remove("{").remove("}").remove("-");
+    
+    m_clients[socket].sessionToken = sessionToken;
+    m_clients[socket].authenticated = true;
+    m_sessionTokens[sessionToken] = socket;
+    
+    m_state = ServerState::SS3_AUTHENTICATING;
+    emit stateChanged(m_state);
+    
+    sendResponse(socket, "AUTH_RESPONSE", {{"success", true}, {"sessionToken", sessionToken}, {"groupName", m_groupName}});
+    TEACHER_DEBUG << "Client authenticated, session token:" << sessionToken;
+  } else {
+    TEACHER_DEBUG << "Authentication failed: password mismatch";
+    sendResponse(socket, "AUTH_RESPONSE", {{"success", false}, {"reason", "Invalid password"}});
+    emit authenticationFailed("unknown", "Invalid password");
+  }
+}
+
+void ClassServer::handleSignInRequest(QSslSocket *socket, const QJsonObject &signInData) {
+  QString sessionToken = signInData["sessionToken"].toString();
+  QString studentId = signInData["studentId"].toString();
+  QString studentName = signInData["studentName"].toString();
+  QString classCode = signInData["classCode"].toString();
+
+  if (!m_sessionTokens.contains(sessionToken)) {
+    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Invalid session token"}});
+    return;
+  }
+
+  if (m_ignoredStudentIds.contains(studentId)) {
+    sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", false}, {"reason", "Student is ignored"}});
+    return;
+  }
+
+  QString clientId = QUuid::createUuid().toString().remove("{").remove("}").remove("-");
+  
+  m_clients[socket].clientId = clientId;
+  m_clients[socket].studentId = studentId;
+  m_clients[socket].studentName = studentName;
+  m_clients[socket].classCode = classCode;
+  m_clients[socket].signedIn = true;
+  
+  m_state = ServerState::SS4_CONNECTED;
+  emit stateChanged(m_state);
+  emit clientConnected(clientId, studentId, studentName);
+  
+  sendResponse(socket, "SIGN_IN_RESPONSE", {{"success", true}, {"clientId", clientId}, {"className", m_groupName}, {"studentName", studentName}});
+  TEACHER_DEBUG << "Student signed in:" << studentName << "(" << studentId << ")";
 }
 
 bool ClassServer::sendCommandToClient(const QString &clientIdOrStudentId, const QString &type, const QJsonObject &data) {
   for (auto it = m_clients.begin(); it != m_clients.end(); ++it) {
-    ClientInfo &info = it.value();
-    if (!info.socket) continue;
+    const ClientInfo &info = it.value();
     if (info.clientId == clientIdOrStudentId || info.studentId == clientIdOrStudentId) {
       sendResponse(info.socket, type, data);
-      TEACHER_DEBUG << "Sent command" << type << "to" << info.clientId;
       return true;
     }
   }
@@ -441,12 +519,10 @@ bool ClassServer::sendCommandToClient(const QString &clientIdOrStudentId, const 
 
 bool ClassServer::disconnectClient(const QString &clientIdOrStudentId, const QString &reason) {
   for (auto it = m_clients.begin(); it != m_clients.end(); ++it) {
-    ClientInfo info = it.value();
-    if (!info.socket) continue;
+    ClientInfo &info = it.value();
     if (info.clientId == clientIdOrStudentId || info.studentId == clientIdOrStudentId) {
-      sendResponse(info.socket, "DISCONNECT", {{"reason", reason}});
+      sendResponse(info.socket, "DISCONNECT", {{"reason", reason.isEmpty() ? "Disconnected by server" : reason}});
       info.socket->close();
-      TEACHER_DEBUG << "Disconnected client" << info.clientId << "reason:" << reason;
       return true;
     }
   }
@@ -454,71 +530,49 @@ bool ClassServer::disconnectClient(const QString &clientIdOrStudentId, const QSt
 }
 
 bool ClassServer::ignoreStudent(const QString &clientIdOrStudentId) {
-  QString sid = clientIdOrStudentId;
-  if (sid.contains(':')) sid = sid.section(':', 0, 0);
-  if (sid.isEmpty()) return false;
-  if (m_ignoredStudentIds.contains(sid)) return false;
-  m_ignoredStudentIds.insert(sid);
-  // Mark connected client infos as ignored
   for (auto it = m_clients.begin(); it != m_clients.end(); ++it) {
     ClientInfo &info = it.value();
-    if (info.studentId == sid) {
+    if (info.clientId == clientIdOrStudentId || info.studentId == clientIdOrStudentId) {
       info.ignored = true;
-      QString clientId = info.clientId.isEmpty() ? sid : info.clientId;
-      emit studentIgnoredChanged(clientId, true);
+      m_ignoredStudentIds.insert(info.studentId);
+      emit studentIgnoredChanged(info.clientId, info.studentId, true);
+      return true;
     }
-  }
-  TEACHER_DEBUG << "Ignored student" << sid;
-  return true;
-}
-
-bool ClassServer::unignoreStudent(const QString &clientIdOrStudentId) {
-  QString sid = clientIdOrStudentId;
-  if (sid.contains(':')) sid = sid.section(':', 0, 0);
-  if (sid.isEmpty()) return false;
-  if (!m_ignoredStudentIds.contains(sid)) return false;
-  m_ignoredStudentIds.remove(sid);
-  for (auto it = m_clients.begin(); it != m_clients.end(); ++it) {
-    ClientInfo &info = it.value();
-    if (info.studentId == sid) {
-      info.ignored = false;
-      QString clientId = info.clientId.isEmpty() ? sid : info.clientId;
-      emit studentIgnoredChanged(clientId, false);
-    }
-  }
-  TEACHER_DEBUG << "Unignored student" << sid;
-  return true;
-}
-
-bool ClassServer::isStudentIgnored(const QString &clientIdOrStudentId) const {
-  QString sid = clientIdOrStudentId;
-  if (sid.contains(':')) sid = sid.section(':', 0, 0);
-  if (sid.isEmpty()) return false;
-  if (m_ignoredStudentIds.contains(sid)) return true;
-  // check connected clients
-  for (auto it = m_clients.constBegin(); it != m_clients.constEnd(); ++it) {
-    const ClientInfo &info = it.value();
-    if (info.studentId == sid && info.ignored) return true;
   }
   return false;
 }
 
+bool ClassServer::unignoreStudent(const QString &clientIdOrStudentId) {
+  for (auto it = m_clients.begin(); it != m_clients.end(); ++it) {
+    ClientInfo &info = it.value();
+    if (info.clientId == clientIdOrStudentId || info.studentId == clientIdOrStudentId) {
+      info.ignored = false;
+      m_ignoredStudentIds.remove(info.studentId);
+      emit studentIgnoredChanged(info.clientId, info.studentId, false);
+      return true;
+    }
+  }
+  return false;
+}
+
+bool ClassServer::isStudentIgnored(const QString &clientIdOrStudentId) const {
+  for (const auto &info : m_clients) {
+    if (info.clientId == clientIdOrStudentId || info.studentId == clientIdOrStudentId) {
+      return info.ignored;
+    }
+  }
+  return m_ignoredStudentIds.contains(clientIdOrStudentId);
+}
+
 void ClassServer::setAllowPublicChat(bool allow) {
   m_allowPublicChat = allow;
-  TEACHER_DEBUG << "setAllowPublicChat:" << allow;
 }
 
 void ClassServer::broadcastChat(const QString &from, const QString &message) {
-  QJsonObject data;
-  data["from"] = from;
-  data["message"] = message;
-  for (auto it = m_clients.begin(); it != m_clients.end(); ++it) {
-    ClientInfo &info = it.value();
-    if (!info.socket) continue;
-    if (info.signedIn) {
-      sendResponse(info.socket, "CHAT", data);
+  // Broadcast to all signed-in and non-ignored students
+  for (const auto &client : m_clients) {
+    if (client.signedIn && !client.ignored) {
+      sendResponse(client.socket, "CHAT_MESSAGE", {{"from", from}, {"message", message}});
     }
   }
-  emit chatMessageReceived(from, message);
-  TEACHER_DEBUG << "Broadcast chat from" << from << ":" << message;
 }

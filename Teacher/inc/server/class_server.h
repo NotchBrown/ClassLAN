@@ -8,6 +8,10 @@
 #include <QMap>
 #include <QSet>
 #include <memory>
+#include <QSslSocket>
+#include <QSslServer>
+#include <QSslCertificate>
+#include <QSslKey>
 
 class ClassServer : public QObject {
   Q_OBJECT
@@ -39,12 +43,12 @@ public:
 
 signals:
   void stateChanged(ServerState state);
-  void clientConnected(const QString &clientId);
-  void clientDisconnected(const QString &clientId);
+  void clientConnected(const QString &clientId, const QString &studentId, const QString &studentName);
+  void clientDisconnected(const QString &clientId, const QString &studentId);
   void authenticationFailed(const QString &clientId, const QString &reason);
-  void heartbeatTimeout(const QString &clientId);
-  void studentHandStateChanged(const QString &clientId, bool raised);
-  void studentIgnoredChanged(const QString &clientId, bool ignored);
+  void heartbeatTimeout(const QString &clientId, const QString &studentId);
+  void studentHandStateChanged(const QString &clientId, const QString &studentId, const QString &studentName, bool raised);
+  void studentIgnoredChanged(const QString &clientId, const QString &studentId, bool ignored);
   void chatMessageReceived(const QString &from, const QString &message);
 
 private slots:
@@ -52,20 +56,24 @@ private slots:
   void onReadyRead();
   void onDisconnected();
   void onHeartbeatTimer();
+  void onSslErrors(const QList<QSslError> &errors);
+  void onClientEncrypted();
 
 private:
-  void processMessage(QTcpSocket *socket, const QByteArray &data);
-  void sendResponse(QTcpSocket *socket, const QString &type, const QJsonObject &data);
-  void handleAuthRequest(QTcpSocket *socket, const QJsonObject &authData);
-  void handleSignInRequest(QTcpSocket *socket, const QJsonObject &signInData);
+  void processMessage(QSslSocket *socket, const QByteArray &data);
+  void sendResponse(QSslSocket *socket, const QString &type, const QJsonObject &data);
+  void handleAuthRequest(QSslSocket *socket, const QJsonObject &authData);
+  void handleSignInRequest(QSslSocket *socket, const QJsonObject &signInData);
+  bool loadSslCertificate();
+  void handleNewClientConnection(QSslSocket *socket);
 
-  QTcpServer m_server;
+  QSslServer m_server;
   QString m_password;
   QString m_groupName;
   ServerState m_state = ServerState::SS0_STOPPED;
 
   struct ClientInfo {
-    QTcpSocket *socket = nullptr;
+    QSslSocket *socket = nullptr;
     QString clientId;
     QString studentId;
     QString studentName;
@@ -77,9 +85,9 @@ private:
     bool handRaised = false;
     bool ignored = false;
   };
-  QMap<QTcpSocket*, ClientInfo> m_clients;
-  QMap<QString, QTcpSocket*> m_sessionTokens;
-  QMap<QTcpSocket*, QByteArray> m_readBuffers;
+  QMap<QSslSocket*, ClientInfo> m_clients;
+  QMap<QString, QSslSocket*> m_sessionTokens;
+  QMap<QSslSocket*, QByteArray> m_readBuffers;
   QSet<QString> m_ignoredStudentIds;
 
   QTimer m_heartbeatTimer;

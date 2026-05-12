@@ -27,6 +27,9 @@ void TeacherChatWidget::onSendClicked() {
   if (msg.isEmpty()) return;
   QSettings settings("ClassLAN", "Teacher");
   QString teacherName = settings.value("Teacher/name", "Teacher").toString();
+  // First display the message locally
+  appendMessage(teacherName, msg);
+  // Then broadcast to students
   m_server->broadcastChat(teacherName, msg);
   ui->lineEditInput->clear();
 }

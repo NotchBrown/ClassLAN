@@ -38,9 +38,9 @@ signals:
   void allowPublicChatChanged(bool allowed);
 
 public slots:
-  void onStudentHandStateChanged(const QString &clientId, bool raised);
+  void onStudentHandStateChanged(const QString &clientId, const QString &studentId, const QString &studentName, bool raised);
 
-  void onStudentIgnoredChanged(const QString &clientId, bool ignored);
+  void onStudentIgnoredChanged(const QString &clientId, const QString &studentId, bool ignored);
 
   // setters for defaults/UI control
   void setAllowStudentHand(bool allowed);
@@ -48,8 +48,8 @@ public slots:
   void setAllowPublicChat(bool allowed);
 
 public slots:
-  void onClientConnected(const QString &clientId);
-  void onClientDisconnected(const QString &clientId);
+  void onClientConnected(const QString &clientId, const QString &studentId, const QString &studentName);
+  void onClientDisconnected(const QString &clientId, const QString &studentId);
   void onClearHandClicked();
   void onKickClicked();
 
@@ -63,6 +63,7 @@ signals:
   void selectionChanged(const QStringList &selectedIds);
   void clearHandRequested(const QStringList &selectedIds);
   void kickRequested(const QStringList &selectedIds);
+  void ignoreStudentRequested(const QString &studentId, bool ignore);
 
 private:
   std::unique_ptr<Ui::StudentViewer> ui;
@@ -76,5 +77,6 @@ private:
   QSet<QString> m_selectedSet;
   QPushButton *m_btnClearHand = nullptr;
   QPushButton *m_btnKick = nullptr;
+  QPushButton *m_btnUnignore = nullptr;
   QLabel *m_selectedLabel = nullptr;
 };
