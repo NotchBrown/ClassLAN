@@ -10,13 +10,12 @@
 #include <QDesktopServices>
 
 UpdateWidget::UpdateWidget(QWidget *parent) :
-    QDialog(parent),
+    QWidget(parent),
     ui(new Ui::UpdateWidget),
     m_networkManager(new QNetworkAccessManager(this)),
     m_latestVersion("")
 {
     ui->setupUi(this);
-    setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
     
     ui->labelCurrentVersionValue->setText(getCurrentVersion());
     
@@ -185,10 +184,10 @@ void UpdateWidget::onDownloadFinished(QNetworkReply* reply)
     QMessageBox::information(this, "Update", 
         "Update downloaded successfully!\n\nThe installer will run shortly.\n\nPlease close ClassLAN before updating.");
     
-    accept();
+    emit closeRequested();
 }
 
 void UpdateWidget::on_btnClose_clicked()
 {
-    close();
+    emit closeRequested();
 }

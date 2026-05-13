@@ -214,10 +214,15 @@ void MainWindow::openQtAbout() {
 void MainWindow::openUpdate() {
   if (!m_updateWidget) {
     m_updateWidget = new UpdateWidget(this);
-    m_updateWidget->setModal(true);
+    activateOrAddSubWindow(m_updateWidget, "Update");
+    connect(m_updateWidget, &UpdateWidget::closeRequested, this, [this]() {
+      closeSubWindowForWidget(m_updateWidget);
+    });
     connect(m_updateWidget, &QObject::destroyed, this, [this]() { m_updateWidget = nullptr; });
+    return;
   }
-  m_updateWidget->exec();
+
+  activateOrAddSubWindow(m_updateWidget, "Update");
 }
 
 void MainWindow::openCertificateManager() {

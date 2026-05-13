@@ -1,7 +1,7 @@
 #ifndef UPDATE_WIDGET_H
 #define UPDATE_WIDGET_H
 
-#include <QDialog>
+#include <QWidget>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 
@@ -9,13 +9,16 @@ namespace Ui {
 class UpdateWidget;
 }
 
-class UpdateWidget : public QDialog
+class UpdateWidget : public QWidget
 {
     Q_OBJECT
 
 public:
     explicit UpdateWidget(QWidget *parent = nullptr);
     ~UpdateWidget();
+
+signals:
+    void closeRequested();
 
 private slots:
     void on_btnCheckUpdate_clicked();

@@ -690,6 +690,15 @@ void MainWindow::onScreenWindowClosed(const QString &clientId) {
 }
 
 void MainWindow::openUpdate() {
-  UpdateWidget *updateWidget = new UpdateWidget(this);
-  updateWidget->exec();
+  if (!m_updateWidget) {
+    m_updateWidget = new UpdateWidget(this);
+    activateOrAddSubWindow(m_updateWidget, "Update");
+    connect(m_updateWidget, &UpdateWidget::closeRequested, this, [this]() {
+      closeSubWindowForWidget(m_updateWidget);
+    });
+    connect(m_updateWidget, &QObject::destroyed, this, [this]() { m_updateWidget = nullptr; });
+    return;
+  }
+
+  activateOrAddSubWindow(m_updateWidget, "Update");
 }
