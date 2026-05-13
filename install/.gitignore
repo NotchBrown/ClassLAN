@@ -1,0 +1,16 @@
+output/
+*.exe
+*.7z
+*.zip
+*.nupkg
+*.tmp
+*.log
+*.bak
+*.qrc
+*.qm
+*.qmlc
+*.jsc
+packages_student/*/data/
+packages_teacher/*/data/
+maintenancetool.exe
+maintenancetool.ini

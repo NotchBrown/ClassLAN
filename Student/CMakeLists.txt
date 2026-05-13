@@ -45,6 +45,11 @@ set(STUDENT_SOURCES
 
 qt_add_executable(ClassLANStudent WIN32 ${STUDENT_SOURCES})
 
+set_target_properties(ClassLANStudent PROPERTIES
+    WIN32_EXECUTABLE TRUE
+    ICON "src/resource/icon/app.ico"
+)
+
 # OpenSSL support: prefer project-local prebuilt tree under Lib/openssl-prebuilt
 if(NOT DEFINED OPENSSL_ROOT_DIR)
     if(EXISTS "${CMAKE_SOURCE_DIR}/Lib/openssl-prebuilt")

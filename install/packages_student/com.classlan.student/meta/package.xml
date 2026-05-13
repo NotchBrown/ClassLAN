@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Package>
+    <DisplayName>ClassLAN Student</DisplayName>
+    <Description>Student application for attendance and screen sharing</Description>
+    <Version>0.0.1</Version>
+    <ReleaseDate>2026-05-12</ReleaseDate>
+    <Name>com.classlan.student</Name>
+    <Dependencies></Dependencies>
+    <Default>true</Default>
+    <Essential>true</Essential>
+    <SortingPriority>10</SortingPriority>
+    <Script>installscript.qs</Script>
+    <Licenses>
+        <License name="ClassLAN License" file="ClassLAN.txt" />
+        <License name="GNU GPLv3" file="GPL.txt" />
+        <License name="Qt License" file="Qt.txt" />
+        <License name="LibVNCServer License" file="VNC.txt" />
+        <License name="OpenSSL License" file="SSL.txt" />
+    </Licenses>
+</Package>

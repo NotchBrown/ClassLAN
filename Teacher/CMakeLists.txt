@@ -70,6 +70,11 @@ set(TEACHER_SOURCES
 
 qt_add_executable(ClassLANTeacher WIN32 ${TEACHER_SOURCES})
 
+set_target_properties(ClassLANTeacher PROPERTIES
+    WIN32_EXECUTABLE TRUE
+    ICON "src/resource/icon/app.ico"
+)
+
 target_sources(ClassLANTeacher PRIVATE
     src/crypto/openssl_cert.cpp
 )
