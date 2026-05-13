@@ -23,6 +23,7 @@ class TeacherChatWidget;
 class AboutWidget;
 class CertificateManager;
 class StudentScreenWidget;
+class UpdateWidget;
 class QLabel;
 
 class MainWindow final : public QMainWindow {
@@ -57,6 +58,7 @@ private slots:
   void openAbout();
   void openQtAbout();
   void openCertificateManager();
+  void openUpdate();
   void onScreenViewRequested(const QString &clientId, const QString &studentId);
   void onScreenCaptureReceived(const QString &clientId, const QString &studentId, const QByteArray &jpegData, int width, int height);
   void onScreenWindowClosed(const QString &clientId);
@@ -79,6 +81,7 @@ private:
   StartClassDialog *m_startClassDialog = nullptr;
   AboutWidget *m_aboutWidget = nullptr;
   CertificateManager *m_certificateManager = nullptr;
+  UpdateWidget *m_updateWidget = nullptr;
   QList<QPair<QString, QString>> m_chatBuffer;
   QMenu *m_viewMenu = nullptr;
   int m_defaultPort = 8888;

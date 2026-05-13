@@ -3,6 +3,7 @@
 #include "main.h"
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonArray>
 #include <QMessageBox>
 #include <QFile>
 #include <QDir>
@@ -134,13 +135,14 @@ void UpdateWidget::on_btnUpdate_clicked()
 
 void UpdateWidget::downloadUpdate(const QString& url)
 {
-    QNetworkRequest request(QUrl(url));
+    QNetworkRequest request{QUrl{url}};
     QNetworkReply* reply = m_networkManager->get(request);
     
     connect(reply, &QNetworkReply::downloadProgress,
             this, &UpdateWidget::onDownloadProgress);
-    connect(reply, &QNetworkReply::finished,
-            this, &UpdateWidget::onDownloadFinished);
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        onDownloadFinished(reply);
+    });
 }
 
 void UpdateWidget::onDownloadProgress(qint64 bytesReceived, qint64 bytesTotal)

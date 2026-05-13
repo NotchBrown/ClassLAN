@@ -65,6 +65,9 @@ set(TEACHER_SOURCES
     inc/widget/about/about_widget.h
     src/widget/about/about_widget.cpp
     src/widget/about/about_widget.ui
+    src/widget/update/update_widget.cpp
+    inc/widget/update/update_widget.h
+    src/widget/update/update_widget.ui
     src/resource/teacher.qrc
 )
 
@@ -111,6 +114,7 @@ target_include_directories(ClassLANTeacher PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/chat
     ${CMAKE_CURRENT_SOURCE_DIR}/src/widget/about
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/about
+    ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/update
 )
 
 target_link_libraries(ClassLANTeacher PRIVATE
