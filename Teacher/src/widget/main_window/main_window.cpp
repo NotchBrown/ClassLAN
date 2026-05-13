@@ -11,6 +11,7 @@
 #include "widget/student_viewer/student_screen_widget.h"
 #include "widget/chat/teacher_chat_widget.h"
 #include "widget/about/about_widget.h"
+#include "widget/update/update_widget.h"
 #include <QJsonObject>
 #include "service/student_mgmt_service.h"
 #include "server/class_server.h"
@@ -57,6 +58,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   connect(ui->actionExit, &QAction::triggered, qApp, &QApplication::quit);
   connect(ui->actionAbout, &QAction::triggered, this, &MainWindow::openAbout);
   connect(ui->actionAboutQt, &QAction::triggered, this, &MainWindow::openQtAbout);
+  connect(ui->actionUpdate, &QAction::triggered, this, &MainWindow::openUpdate);
   connect(ui->actionListView, &QAction::triggered, this, &MainWindow::onListViewTriggered);
   connect(ui->actionThumbnailView, &QAction::triggered, this, &MainWindow::onThumbnailViewTriggered);
   connect(ui->actionControlPanel, &QAction::triggered, this, &MainWindow::onControlPanelTriggered);
@@ -685,4 +687,9 @@ void MainWindow::onScreenWindowClosed(const QString &clientId) {
   if (it != m_screenWindows.end()) {
     m_screenWindows.erase(it);
   }
+}
+
+void MainWindow::openUpdate() {
+  UpdateWidget *updateWidget = new UpdateWidget(this);
+  updateWidget->exec();
 }

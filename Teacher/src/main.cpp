@@ -21,7 +21,7 @@ int main(int argc, char *argv[]) {
   }
 
   // Set application icon
-  app.setWindowIcon(QIcon(":/teacher/icon/teacher.png"));
+  app.setWindowIcon(QIcon(":/teacher/icon/app.ico"));
 
   TEACHER_DEBUG << "Teacher application started";
   MainWindow window;

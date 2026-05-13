@@ -6,6 +6,7 @@
 #include "widget/connect/connect_widget.h"
 #include "widget/connect/sign_in_widget.h"
 #include "widget/about/about_widget.h"
+#include "widget/update/update_widget.h"
 #include "client/class_client.h"
 #include <QCloseEvent>
 #include <QMessageBox>
@@ -35,6 +36,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   connect(ui->actionExit, &QAction::triggered, this, &MainWindow::onExitTriggered);
   connect(ui->actionAbout, &QAction::triggered, this, &MainWindow::openAbout);
   connect(ui->actionAboutQt, &QAction::triggered, this, &MainWindow::openQtAbout);
+  connect(ui->actionUpdate, &QAction::triggered, this, &MainWindow::openUpdate);
   connect(ui->actionWindowCascade, &QAction::triggered, this, &MainWindow::onWindowCascade);
   connect(ui->actionWindowTile, &QAction::triggered, this, &MainWindow::onWindowTile);
   connect(ui->actionWindowCloseAll, &QAction::triggered, this, &MainWindow::onWindowCloseAll);
@@ -207,6 +209,15 @@ void MainWindow::openAbout() {
 
 void MainWindow::openQtAbout() {
   QMessageBox::aboutQt(this);
+}
+
+void MainWindow::openUpdate() {
+  if (!m_updateWidget) {
+    m_updateWidget = new UpdateWidget(this);
+    m_updateWidget->setModal(true);
+    connect(m_updateWidget, &QObject::destroyed, this, [this]() { m_updateWidget = nullptr; });
+  }
+  m_updateWidget->exec();
 }
 
 void MainWindow::openCertificateManager() {

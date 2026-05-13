@@ -40,10 +40,18 @@ set(STUDENT_SOURCES
     inc/widget/about/about_widget.h
     src/widget/about/about_widget.cpp
     src/widget/about/about_widget.ui
+    src/widget/update/update_widget.cpp
+    inc/widget/update/update_widget.h
+    src/widget/update/update_widget.ui
     src/resource/student.qrc
 )
 
 qt_add_executable(ClassLANStudent WIN32 ${STUDENT_SOURCES})
+
+set_target_properties(ClassLANStudent PROPERTIES
+    WIN32_EXECUTABLE TRUE
+    ICON "src/resource/icon/app.ico"
+)
 
 # OpenSSL support: prefer project-local prebuilt tree under Lib/openssl-prebuilt
 if(NOT DEFINED OPENSSL_ROOT_DIR)
@@ -68,6 +76,7 @@ target_include_directories(ClassLANStudent PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/client
     ${CMAKE_CURRENT_SOURCE_DIR}/src/widget/about
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/about
+    ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/update
 )
 
 target_link_libraries(ClassLANStudent PRIVATE

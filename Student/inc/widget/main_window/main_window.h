@@ -18,6 +18,7 @@ class SignInWidget;
 class ChatWidget;
 class AboutWidget;
 class CertificateManager;
+class UpdateWidget;
 class QLabel;
 
 class MainWindow final : public QMainWindow {
@@ -40,6 +41,7 @@ private slots:
   void openAbout();
   void openQtAbout();
   void openCertificateManager();
+  void openUpdate();
 
   void onConnected(const QString &sessionToken);
   void onConnectionFailed(const QString &reason);
@@ -70,6 +72,7 @@ private:
     ChatWidget *m_chatWidget = nullptr;
     AboutWidget *m_aboutWidget = nullptr;
     CertificateManager *m_certificateManager = nullptr;
+    UpdateWidget *m_updateWidget = nullptr;
   
   // Status bar widgets
   QLabel *m_statusBarLeft = nullptr;
