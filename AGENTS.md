@@ -77,6 +77,20 @@ Teacher/
 3. **自适应卡片布局**：View视图卡片从左到右、从上到下排列，列数根据窗口宽度自动调整
 4. **移除Status显示**：Screen窗口不再显示"Waiting for screen"状态
 
+## UI 实现规范
+- **静态UI必须使用ui文件**：用户界面上的静态实现必须通过Qt Designer创建的.ui文件实现，禁止纯代码硬编码UI布局
+
+## 版本发布规则
+- **标签命名**：使用 `vX.Y.Z` 格式标识发布版本（如 `v0.0.1`）
+- **分支策略**：发布前创建 `vX.Y.Z` 分支进行最终测试
+- **发布流程**：
+  1. 创建发布分支：`git checkout -b vX.Y.Z`
+  2. 提交最终修改：`git commit -m "Release vX.Y.Z"`
+  3. 推送到远程：`git push origin vX.Y.Z`
+  4. 创建标签：`git tag vX.Y.Z`
+  5. 推送标签：`git push origin vX.Y.Z`
+- **更新源**：通过 Gitee Releases 获取最新版本
+
 ## AI 行为准则
 - **链接而非复制**：引用 `llm-memory/` 下的协议文档，不复制内容
 - **协议变更需审查**：涉及通信协议、状态机或认证逻辑的修改需人工审查
