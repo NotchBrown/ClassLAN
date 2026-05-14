@@ -7,22 +7,30 @@
 #include "widget/settings/class_settings_dialog.h"
 #include "widget/settings/start_class_dialog.h"
 #include "widget/settings/certificate_manager.h"
+#include "widget/settings/vnc_settings_dialog.h"
 #include "widget/student_viewer/student_viewer.h"
 #include "widget/student_viewer/student_screen_widget.h"
 #include "widget/chat/teacher_chat_widget.h"
 #include "widget/about/about_widget.h"
 #include "widget/update/update_widget.h"
+#include "vnc/broadcast_controller.h"
 #include <QJsonObject>
 #include "service/student_mgmt_service.h"
 #include "server/class_server.h"
 #include <QSettings>
 #include <QHostAddress>
 #include <QNetworkInterface>
+#include <QMessageBox>
+#include <QScreen>
+#include <QPixmap>
+#include <QDateTime>
+#include <QStandardPaths>
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_unique<Ui::MainWindow>()) {
   ui->setupUi(this);
 
   m_classServer = new ClassServer(this);
+  m_broadcastController = new teacher::BroadcastController(m_classServer, this);
 
   // Load default port from settings
   QSettings settings("ClassLAN", "Teacher");
@@ -46,6 +54,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   connect(ui->actionManage_2, &QAction::triggered, this, &MainWindow::openClassManager);
   connect(ui->actionPath_Editor, &QAction::triggered, this, &MainWindow::openPathEditor);
   connect(ui->actionClassSettings, &QAction::triggered, this, &MainWindow::openClassSettings);
+  connect(ui->actionVncSettings, &QAction::triggered, this, &MainWindow::openVncSettings);
   connect(ui->actionCertificateManager, &QAction::triggered, this, &MainWindow::openCertificateManager);
   connect(ui->actionViewer, &QAction::triggered, this, &MainWindow::openStudentViewer);
   // Connect Chat action from UI if present
@@ -204,6 +213,9 @@ void MainWindow::openStudentViewer() {
     // Screen capture for student cards
     connect(m_classServer, &ClassServer::screenCaptureReceived, m_studentViewerWidget, &StudentViewer::onScreenCaptureReceived);
     connect(m_studentViewerWidget, &StudentViewer::refreshScreenRequested, m_classServer, &ClassServer::requestScreenCapture);
+    
+    // Broadcast teacher screen request
+    connect(m_studentViewerWidget, &StudentViewer::broadcastTeacherRequested, this, &MainWindow::onBroadcastTeacherRequested);
     
     return;
   }
@@ -440,6 +452,43 @@ void MainWindow::openClassSettings() {
   }
 
   activateOrAddSubWindow(m_classSettingsWidget, "Class Settings");
+}
+
+void MainWindow::openVncSettings() {
+  if (!m_vncSettingsDialog) {
+    m_vncSettingsDialog = new VncSettingsDialog(this);
+    
+    QSettings settings("ClassLAN", "Teacher");
+    int startPort = settings.value("VncSettings/startPort", 5900).toInt();
+    int endPort = settings.value("VncSettings/endPort", 5999).toInt();
+    bool autoStart = settings.value("VncSettings/autoStart", false).toBool();
+    int interval = settings.value("VncSettings/captureInterval", 50).toInt();
+    
+    m_vncSettingsDialog->setDefaults(startPort, endPort, autoStart, interval);
+    activateOrAddSubWindow(m_vncSettingsDialog, "VNC Settings");
+    connect(m_vncSettingsDialog, &QObject::destroyed, this, [this]() { m_vncSettingsDialog = nullptr; });
+
+    connect(m_vncSettingsDialog, &QDialog::accepted, this, [this]() {
+      if (!m_vncSettingsDialog) return;
+      
+      QSettings settings("ClassLAN", "Teacher");
+      settings.setValue("VncSettings/startPort", m_vncSettingsDialog->getVncStartPort());
+      settings.setValue("VncSettings/endPort", m_vncSettingsDialog->getVncEndPort());
+      settings.setValue("VncSettings/autoStart", m_vncSettingsDialog->getAutoStartBroadcast());
+      settings.setValue("VncSettings/captureInterval", m_vncSettingsDialog->getCaptureInterval());
+      
+      statusBar()->showMessage("VNC settings updated", 3000);
+      closeSubWindowForWidget(m_vncSettingsDialog);
+    });
+
+    connect(m_vncSettingsDialog, &QDialog::rejected, this, [this]() {
+      if (!m_vncSettingsDialog) return;
+      closeSubWindowForWidget(m_vncSettingsDialog);
+    });
+    return;
+  }
+
+  activateOrAddSubWindow(m_vncSettingsDialog, "VNC Settings");
 }
 
 void MainWindow::onListViewTriggered() {
@@ -701,4 +750,82 @@ void MainWindow::openUpdate() {
   }
 
   activateOrAddSubWindow(m_updateWidget, "Update");
+}
+
+void MainWindow::onBroadcastTeacherRequested() {
+  if (!m_broadcastController) {
+    QMessageBox::warning(this, "Broadcast Error", "Broadcast controller not initialized");
+    return;
+  }
+
+  // Get the class password from settings or use a default
+  QSettings settings("ClassLAN", "Teacher");
+  QString password = settings.value("ClassDefaults/classPassword", "").toString();
+  
+  // Ensure password is not too long (VNC password limit)
+  if (password.length() > 8) {
+    password = password.left(8);
+  }
+
+  if (m_broadcastController->isBroadcasting()) {
+    // Stop broadcasting
+    m_broadcastController->stopBroadcast();
+    removeBroadcastMenu();
+    statusBar()->showMessage("Teacher screen broadcast stopped", 3000);
+  } else {
+    // Start broadcasting
+    bool success = m_broadcastController->startBroadcast(password);
+    if (success) {
+      addBroadcastMenu();
+      statusBar()->showMessage("Teacher screen broadcast started", 3000);
+    } else {
+      QMessageBox::warning(this, "Broadcast Error", "Failed to start teacher screen broadcast");
+    }
+  }
+}
+
+void MainWindow::addBroadcastMenu() {
+  if (m_broadcastMenu) {
+    removeBroadcastMenu();
+  }
+
+  m_broadcastMenu = new QMenu(tr("BroadCast"), this);
+
+  m_actionBroadcastStop = new QAction(tr("Stop Broadcast"), this);
+  m_actionBroadcastScreenshot = new QAction(tr("Screenshot"), this);
+
+  connect(m_actionBroadcastStop, &QAction::triggered, this, &MainWindow::onBroadcastTeacherRequested);
+  connect(m_actionBroadcastScreenshot, &QAction::triggered, this, &MainWindow::onBroadcastScreenshot);
+
+  m_broadcastMenu->addAction(m_actionBroadcastStop);
+  m_broadcastMenu->addAction(m_actionBroadcastScreenshot);
+
+  ui->menuBar->insertMenu(ui->menuClass->menuAction(), m_broadcastMenu);
+}
+
+void MainWindow::removeBroadcastMenu() {
+  if (m_broadcastMenu) {
+    ui->menuBar->removeAction(m_broadcastMenu->menuAction());
+    delete m_broadcastMenu;
+    m_broadcastMenu = nullptr;
+  }
+
+  delete m_actionBroadcastStop;
+  m_actionBroadcastStop = nullptr;
+  delete m_actionBroadcastScreenshot;
+  m_actionBroadcastScreenshot = nullptr;
+}
+
+void MainWindow::onBroadcastScreenshot() {
+  QScreen* screen = QGuiApplication::primaryScreen();
+  if (screen) {
+    QPixmap pixmap = screen->grabWindow(0);
+    QString fileName = QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss") + ".png";
+    QString filePath = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) + "/" + fileName;
+    if (pixmap.save(filePath)) {
+      statusBar()->showMessage(tr("Screenshot saved to %1").arg(filePath), 3000);
+    } else {
+      statusBar()->showMessage(tr("Failed to save screenshot"), 3000);
+    }
+  }
 }

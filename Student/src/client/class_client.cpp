@@ -413,6 +413,12 @@ void ClassClient::processMessage(const QByteArray &data) {
   } else if (type == "SCREEN_CAPTURE_REQUEST") {
     // Server requests immediate screen capture
     captureAndSendScreen();
+  } else if (type == "VNC_BROADCAST_START") {
+    // Teacher starts screen broadcast
+    emit broadcastStarted(dataObj);
+  } else if (type == "VNC_BROADCAST_STOP") {
+    // Teacher stops screen broadcast
+    emit broadcastStopped();
   }
 }
 

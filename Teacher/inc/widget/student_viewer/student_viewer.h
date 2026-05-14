@@ -69,6 +69,7 @@ signals:
   void ignoreStudentRequested(const QString &studentId, bool ignore);
   void screenViewRequested(const QString &clientId, const QString &studentId);
   void refreshScreenRequested();  // Signal to request screen refresh from server
+  void broadcastTeacherRequested();  // Signal to request teacher screen broadcast
 
 protected:
   void resizeEvent(QResizeEvent *event) override;

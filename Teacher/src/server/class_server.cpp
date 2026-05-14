@@ -684,3 +684,12 @@ void ClassServer::broadcastChat(const QString &from, const QString &message) {
     }
   }
 }
+
+void ClassServer::broadcastMessage(const QString &type, const QJsonObject &data) {
+  // Broadcast to all signed-in and non-ignored students
+  for (const auto &client : m_clients) {
+    if (client.signedIn && !client.ignored) {
+      sendResponse(client.socket, type, data);
+    }
+  }
+}

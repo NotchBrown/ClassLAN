@@ -70,14 +70,14 @@
     <addaction name="actionCertificateManager"/>
    </widget>
    <widget class="QMenu" name="menuActivity">
-    <property name="title">
-     <string>Activity</string>
-    </property>
-    <addaction name="actionRaiseHand"/>
-    <addaction name="actionLowerHand"/>
-    <addaction name="actionChat"/>
-   </widget>
-   <widget class="QMenu" name="menuWindow">
+     <property name="title">
+      <string>Activity</string>
+     </property>
+     <addaction name="actionRaiseHand"/>
+     <addaction name="actionLowerHand"/>
+     <addaction name="actionChat"/>
+    </widget>
+    <widget class="QMenu" name="menuWindow">
     <property name="title">
      <string>Window</string>
     </property>

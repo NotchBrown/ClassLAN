@@ -208,6 +208,82 @@ function Invoke-ProjectBuild {
                 }
             }
         }
+
+        # Copy libvncserver DLLs
+        $libvncDir = Join-Path $repoRoot "Lib\libvncserver-prebuilt"
+        if (Test-Path $libvncDir) {
+            $candidates = Get-ChildItem -Path $libvncDir -Directory -ErrorAction SilentlyContinue
+            foreach ($cand in $candidates) {
+                $mingwDir = Join-Path $cand.FullName "mingw64"
+                $libvncBin = Join-Path $mingwDir "bin"
+                if (Test-Path $libvncBin) {
+                    # Copy appropriate DLLs based on project
+                    if ($ProjectName -eq "Teacher") {
+                        $vncDlls = @('libvncserver.dll', 'libvncclient.dll')
+                    } else {
+                        $vncDlls = @('libvncclient.dll')
+                    }
+                    foreach ($dll in $vncDlls) {
+                        $srcDll = Join-Path $libvncBin $dll
+                        if (Test-Path $srcDll) {
+                            Copy-Item -Path $srcDll -Destination $exeDir -Force
+                            Write-Host "Copied $dll"
+                        }
+                    }
+                    break
+                }
+            }
+
+            # Copy libvncserver dependencies (libjpeg, libpng, gnutls)
+            $dependenceDir = Join-Path $libvncDir "dependence"
+            if (Test-Path $dependenceDir) {
+                $depCandidates = Get-ChildItem -Path $dependenceDir -Directory -ErrorAction SilentlyContinue
+                foreach ($depCand in $depCandidates) {
+                    $mingwDir = Join-Path $depCand.FullName "mingw64"
+                    $depBin = Join-Path $mingwDir "bin"
+                    if (Test-Path $depBin) {
+                        $depDlls = @('libjpeg-8.dll', 'libpng16-16.dll', 'libturbojpeg.dll', 
+                                     'libgnutls-30.dll', 'libgnutls-openssl-27.dll', 'libgnutlsxx-30.dll',
+                                     'libbrotlicommon.dll', 'libbrotlidec.dll', 'libbrotlienc.dll',
+                                     'libgcrypt-20.dll', 'libp11-kit-0.dll', 'liblzo2-2.dll',
+                                     'libffi-8.dll', 'libnettle-8.dll', 'libhogweed-6.dll',
+                                     'libtasn1-6.dll', 'libunistring-5.dll', 'libgmp-10.dll',
+                                     'libidn2-0.dll', 'libzstd.dll', 'libintl-8.dll',
+                                     'libwinpthread-1.dll')
+                        foreach ($dll in $depDlls) {
+                            $srcDll = Join-Path $depBin $dll
+                            if (Test-Path $srcDll) {
+                                Copy-Item -Path $srcDll -Destination $exeDir -Force
+                                Write-Host "Copied $dll"
+                            }
+                        }
+                    }
+                    # Copy p11-kit-trust.dll from lib\pkcs11 directory
+                    $libPkcs11Dir = Join-Path $mingwDir "lib\pkcs11"
+                    if (Test-Path $libPkcs11Dir) {
+                        $p11TrustDll = Join-Path $libPkcs11Dir "p11-kit-trust.dll"
+                        if (Test-Path $p11TrustDll) {
+                            Copy-Item -Path $p11TrustDll -Destination $exeDir -Force
+                            Write-Host "Copied p11-kit-trust.dll"
+                        }
+                    }
+                }
+                
+                # Copy libwinpthread-1.dll - prioritize updated version from libvncserver dependence
+                $winpthreadDll = Join-Path $exeDir "libwinpthread-1.dll"
+                $updatedWinpthread = Join-Path $dependenceDir "libwinpthread\mingw64\bin\libwinpthread-1.dll"
+                if (Test-Path $updatedWinpthread) {
+                    Copy-Item -Path $updatedWinpthread -Destination $exeDir -Force
+                    Write-Host "Copied updated libwinpthread-1.dll from libvncserver dependence"
+                } elseif (-not (Test-Path $winpthreadDll)) {
+                    $qtMinGWDll = "D:\Qt\Tools\mingw1310_64\bin\libwinpthread-1.dll"
+                    if (Test-Path $qtMinGWDll) {
+                        Copy-Item -Path $qtMinGWDll -Destination $exeDir -Force
+                        Write-Host "Copied libwinpthread-1.dll from Qt MinGW"
+                    }
+                }
+            }
+        }
     }
 
     Get-ChildItem -Path $InstallDir -Recurse -Include "*.obj","*.o","*.ilk","*.pdb","CMakeCache.txt","cmake_install.cmake" `

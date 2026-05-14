@@ -41,6 +41,7 @@ public:
   bool isStudentIgnored(const QString &clientIdOrStudentId) const;
   void setAllowPublicChat(bool allow);
   void broadcastChat(const QString &from, const QString &message);
+  void broadcastMessage(const QString &type, const QJsonObject &data);
   void setScreenConfig(int intervalMs, int jpgQuality);
   const teacher::ScreenConfig &getScreenConfig() const { return m_screenConfig; }
   

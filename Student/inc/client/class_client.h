@@ -65,6 +65,8 @@ signals:
   void handStateChanged(bool raised);
   void chatMessageReceived(const QString &from, const QString &message);
   void sslErrors(const QList<QSslError> &errors);
+  void broadcastStarted(const QJsonObject &data);
+  void broadcastStopped();
 
 private slots:
   void onConnected();

@@ -146,6 +146,52 @@ function Invoke-ProjectBuild {
         }
     }
 
+    # Copy libvncserver dependencies
+    $dependenceDir = Join-Path $repoRoot "Lib\libvncserver-prebuilt\dependence"
+    if (Test-Path $dependenceDir) {
+        $depCandidates = Get-ChildItem -Path $dependenceDir -Directory -ErrorAction SilentlyContinue
+        $targetDir = Split-Path -Parent $exe.FullName
+        
+        foreach ($depCand in $depCandidates) {
+            $mingwDir = Join-Path $depCand.FullName "mingw64"
+            $depBin = Join-Path $mingwDir "bin"
+            if (Test-Path $depBin) {
+                $depDlls = @('libjpeg-8.dll', 'libpng16-16.dll', 'libturbojpeg.dll', 
+                             'libgnutls-30.dll', 'libgnutls-openssl-27.dll', 'libgnutlsxx-30.dll',
+                             'libbrotlicommon.dll', 'libbrotlidec.dll', 'libbrotlienc.dll',
+                             'libgcrypt-20.dll', 'libp11-kit-0.dll', 'liblzo2-2.dll',
+                             'libffi-8.dll', 'libnettle-8.dll', 'libhogweed-6.dll',
+                             'libtasn1-6.dll', 'libunistring-5.dll', 'libgmp-10.dll',
+                             'libidn2-0.dll', 'libzstd.dll', 'libintl-8.dll',
+                             'libwinpthread-1.dll')
+                foreach ($dll in $depDlls) {
+                    $srcDll = Join-Path $depBin $dll
+                    if (Test-Path $srcDll) {
+                        try {
+                            Copy-Item -Path $srcDll -Destination $targetDir -Force -ErrorAction Stop
+                            Write-Host "Copied libvncserver dependency: $dll -> $targetDir"
+                        } catch {
+                            Write-Warning "Failed to copy $dll: $_"
+                        }
+                    }
+                }
+            }
+            # Copy p11-kit-trust.dll from lib\pkcs11 directory
+            $libPkcs11Dir = Join-Path $mingwDir "lib\pkcs11"
+            if (Test-Path $libPkcs11Dir) {
+                $p11TrustDll = Join-Path $libPkcs11Dir "p11-kit-trust.dll"
+                if (Test-Path $p11TrustDll) {
+                    try {
+                        Copy-Item -Path $p11TrustDll -Destination $targetDir -Force -ErrorAction Stop
+                        Write-Host "Copied p11-kit-trust.dll -> $targetDir"
+                    } catch {
+                        Write-Warning "Failed to copy p11-kit-trust.dll: $_"
+                    }
+                }
+            }
+        }
+    }
+
     Get-ChildItem -Path $InstallDir -Recurse -Include "*.obj","*.o","*.ilk","*.pdb","CMakeCache.txt","cmake_install.cmake" `
         -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
 }

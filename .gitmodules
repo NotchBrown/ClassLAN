@@ -1,4 +1,1 @@
-[submodule "Lib/libvncserver"]
-	path = Lib/libvncserver
-	url = https://github.com/LibVNC/libvncserver.git
 

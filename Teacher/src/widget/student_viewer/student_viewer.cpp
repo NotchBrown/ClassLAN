@@ -48,6 +48,14 @@ StudentViewer::StudentViewer(StudentMgmtService *service, QWidget *parent)
     connect(m_btnKick, &QPushButton::clicked, this, &StudentViewer::onKickClicked);
   }
 
+  // Wire broadcast teacher button
+  QPushButton *btnBroadcastTeacher = ui->globalControlGroup->findChild<QPushButton *>("btnBroadcastTeacher");
+  if (btnBroadcastTeacher) {
+    connect(btnBroadcastTeacher, &QPushButton::clicked, this, [this]() {
+      emit broadcastTeacherRequested();
+    });
+  }
+
   ui->studentContainer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
   connect(ui->btnRefresh, &QPushButton::clicked, this, &StudentViewer::onRefreshClicked);

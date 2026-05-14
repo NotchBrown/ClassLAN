@@ -2,6 +2,7 @@
 
 #include "main.h"
 #include "service/student_mgmt_service.h"
+#include "vnc/broadcast_controller.h"
 
 #include <QList>
 #include <QPair>
@@ -24,6 +25,7 @@ class AboutWidget;
 class CertificateManager;
 class StudentScreenWidget;
 class UpdateWidget;
+class VncSettingsDialog;
 class QLabel;
 
 class MainWindow final : public QMainWindow {
@@ -59,9 +61,11 @@ private slots:
   void openQtAbout();
   void openCertificateManager();
   void openUpdate();
+  void openVncSettings();
   void onScreenViewRequested(const QString &clientId, const QString &studentId);
   void onScreenCaptureReceived(const QString &clientId, const QString &studentId, const QByteArray &jpegData, int width, int height);
   void onScreenWindowClosed(const QString &clientId);
+  void onBroadcastTeacherRequested();
 
 private:
   void activateOrAddSubWindow(QWidget *widget, const QString &title);
@@ -82,6 +86,7 @@ private:
   AboutWidget *m_aboutWidget = nullptr;
   CertificateManager *m_certificateManager = nullptr;
   UpdateWidget *m_updateWidget = nullptr;
+  VncSettingsDialog *m_vncSettingsDialog = nullptr;
   QList<QPair<QString, QString>> m_chatBuffer;
   QMenu *m_viewMenu = nullptr;
   int m_defaultPort = 8888;
@@ -95,4 +100,15 @@ private:
   
   // Screen capture management
   QMap<QString, QPointer<StudentScreenWidget>> m_screenWindows;
+  
+  // Broadcast management
+  teacher::BroadcastController *m_broadcastController = nullptr;
+  QMenu *m_broadcastMenu = nullptr;
+  QAction *m_actionBroadcastStop = nullptr;
+  QAction *m_actionBroadcastScreenshot = nullptr;
+  
+  // Helper methods for dynamic menu
+  void addBroadcastMenu();
+  void removeBroadcastMenu();
+  void onBroadcastScreenshot();
 };

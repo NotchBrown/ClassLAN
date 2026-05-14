@@ -129,6 +129,23 @@
             </property>
            </widget>
           </item>
+          <item>
+           <widget class="QCheckBox" name="chkAllowChat">
+            <property name="text">
+             <string>Allow Public Chat</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="btnBroadcastTeacher">
+            <property name="text">
+             <string>Broadcast Teacher Screen</string>
+            </property>
+            <property name="toolTip">
+             <string>Broadcast teacher screen to all students</string>
+            </property>
+           </widget>
+          </item>
          </layout>
         </widget>
        </item>

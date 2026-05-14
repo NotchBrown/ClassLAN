@@ -48,6 +48,9 @@ set(TEACHER_SOURCES
     inc/widget/settings/class_settings_dialog.h
     src/widget/settings/class_settings_dialog.cpp
     src/widget/settings/class_settings_dialog.ui
+    inc/widget/settings/vnc_settings_dialog.h
+    src/widget/settings/vnc_settings_dialog.cpp
+    src/widget/settings/vnc_settings_dialog.ui
     inc/widget/settings/certificate_manager.h
     src/widget/settings/certificate_manager.cpp
     src/widget/settings/certificate_manager.ui
@@ -68,6 +71,10 @@ set(TEACHER_SOURCES
     src/widget/update/update_widget.cpp
     inc/widget/update/update_widget.h
     src/widget/update/update_widget.ui
+    src/vnc/vnc_server_manager.cpp
+    inc/vnc/vnc_server_manager.h
+    src/vnc/broadcast_controller.cpp
+    inc/vnc/broadcast_controller.h
     src/resource/teacher.qrc
 )
 
@@ -92,6 +99,17 @@ endif()
 
 find_package(OpenSSL REQUIRED)
 
+# libvncserver support - use prebuilt library
+set(LIBVNCSERVER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../Lib/libvncserver-prebuilt/mingw-w64-x86_64-libvncserver-0.9.15-3-any/mingw64")
+set(LIBVNCSERVER_INCLUDE_DIR "${LIBVNCSERVER_DIR}/include")
+set(LIBVNCSERVER_LIB_DIR "${LIBVNCSERVER_DIR}/lib")
+
+# Add libvncserver include directory
+include_directories(${LIBVNCSERVER_INCLUDE_DIR})
+
+# Link against prebuilt libraries
+link_directories(${LIBVNCSERVER_LIB_DIR})
+
 target_include_directories(ClassLANTeacher PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/inc
@@ -115,6 +133,8 @@ target_include_directories(ClassLANTeacher PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/widget/about
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/about
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/update
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/vnc
+    ${CMAKE_CURRENT_SOURCE_DIR}/inc/vnc
 )
 
 target_link_libraries(ClassLANTeacher PRIVATE
@@ -124,6 +144,8 @@ target_link_libraries(ClassLANTeacher PRIVATE
     Qt6::Network
     OpenSSL::Crypto
     OpenSSL::SSL
+    "${LIBVNCSERVER_LIB_DIR}/libvncserver.dll.a"
+    "${LIBVNCSERVER_LIB_DIR}/libvncclient.dll.a"
 )
 
 if(ENABLE_DEBUG_LOG)

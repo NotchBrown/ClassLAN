@@ -1,6 +1,8 @@
 #pragma once
 
 #include "main.h"
+#include "vnc/broadcast_receiver.h"
+#include "vnc/vnc_viewer_widget.h"
 
 QT_BEGIN_NAMESPACE
 namespace Ui {
@@ -52,6 +54,16 @@ private slots:
     void onRaiseHandTriggered();
     void onLowerHandTriggered();
     void onClientHandStateChanged(bool raised);
+  
+  // Broadcast slots
+  void onBroadcastStarted(const QJsonObject &data);
+  void onBroadcastStopped();
+  void onBroadcastViewerConnected(const QString& host, int port, const QString& password);
+  void onBroadcastScreenshot();
+  void onBroadcastZoomIn();
+  void onBroadcastZoomOut();
+  void onBroadcastZoomOriginal();
+  void onBroadcastZoomFit();
 
 private:
   void activateOrAddSubWindow(QWidget *widget, const QString &title);
@@ -77,6 +89,19 @@ private:
   // Status bar widgets
   QLabel *m_statusBarLeft = nullptr;
   QLabel *m_statusBarRight = nullptr;
+  
+  // Broadcast related
+  VncViewerWidget *m_broadcastViewerWidget = nullptr;
+  QMenu *m_broadcastMenu = nullptr;
+  QAction *m_actionBroadcastScreenshot = nullptr;
+  QAction *m_actionBroadcastZoomIn = nullptr;
+  QAction *m_actionBroadcastZoomOut = nullptr;
+  QAction *m_actionBroadcastZoomOriginal = nullptr;
+  QAction *m_actionBroadcastZoomFit = nullptr;
+  
+  // Helper methods for dynamic menu
+  void addBroadcastMenu();
+  void removeBroadcastMenu();
 protected:
   void closeEvent(QCloseEvent *event) override;
 };

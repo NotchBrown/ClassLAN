@@ -43,6 +43,10 @@ set(STUDENT_SOURCES
     src/widget/update/update_widget.cpp
     inc/widget/update/update_widget.h
     src/widget/update/update_widget.ui
+    src/vnc/vnc_viewer_widget.cpp
+    inc/vnc/vnc_viewer_widget.h
+    src/vnc/broadcast_receiver.cpp
+    inc/vnc/broadcast_receiver.h
     src/resource/student.qrc
 )
 
@@ -63,6 +67,17 @@ endif()
 
 find_package(OpenSSL REQUIRED)
 
+# libvncserver support - use prebuilt library
+set(LIBVNCSERVER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../Lib/libvncserver-prebuilt/mingw-w64-x86_64-libvncserver-0.9.15-3-any/mingw64")
+set(LIBVNCSERVER_INCLUDE_DIR "${LIBVNCSERVER_DIR}/include")
+set(LIBVNCSERVER_LIB_DIR "${LIBVNCSERVER_DIR}/lib")
+
+# Add libvncserver include directory
+include_directories(${LIBVNCSERVER_INCLUDE_DIR})
+
+# Link against prebuilt libraries
+link_directories(${LIBVNCSERVER_LIB_DIR})
+
 target_sources(ClassLANStudent PRIVATE
         src/crypto/openssl_cert.cpp
 )
@@ -77,6 +92,8 @@ target_include_directories(ClassLANStudent PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/widget/about
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/about
     ${CMAKE_CURRENT_SOURCE_DIR}/inc/widget/update
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/vnc
+    ${CMAKE_CURRENT_SOURCE_DIR}/inc/vnc
 )
 
 target_link_libraries(ClassLANStudent PRIVATE
@@ -85,6 +102,7 @@ target_link_libraries(ClassLANStudent PRIVATE
     Qt6::Network
     OpenSSL::Crypto
     OpenSSL::SSL
+    "${LIBVNCSERVER_LIB_DIR}/libvncclient.dll.a"
 )
 
 if(ENABLE_DEBUG_LOG)

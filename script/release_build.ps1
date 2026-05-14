@@ -134,6 +134,103 @@ function Invoke-ProjectBuild {
         }
     }
 
+    # Copy libvncserver DLLs
+    $libvncDir = Join-Path $repoRoot "Lib\libvncserver-prebuilt"
+    if (Test-Path $libvncDir) {
+        $candidates = Get-ChildItem -Path $libvncDir -Directory -ErrorAction SilentlyContinue
+        foreach ($cand in $candidates) {
+            $mingwDir = Join-Path $cand.FullName "mingw64"
+            $libvncBin = Join-Path $mingwDir "bin"
+            if (Test-Path $libvncBin) {
+                $targetDir = Split-Path -Parent $exe.FullName
+                # Copy appropriate DLLs based on project
+                if ($ProjectName -eq "Teacher") {
+                    $vncDlls = @('libvncserver.dll', 'libvncclient.dll')
+                } else {
+                    $vncDlls = @('libvncclient.dll')
+                }
+                foreach ($dll in $vncDlls) {
+                    $srcDll = Join-Path $libvncBin $dll
+                    if (Test-Path $srcDll) {
+                        try {
+                            Copy-Item -Path $srcDll -Destination $targetDir -Force -ErrorAction Stop
+                            Write-Host "Copied libvncserver DLL: $dll -> $targetDir"
+                        } catch {
+                            Write-Warning "Failed to copy ${dll}: $_"
+                        }
+                    }
+                }
+                break
+            }
+
+            # Copy libvncserver dependencies (libjpeg, libpng, gnutls)
+            $dependenceDir = Join-Path $libvncDir "dependence"
+            if (Test-Path $dependenceDir) {
+                $depCandidates = Get-ChildItem -Path $dependenceDir -Directory -ErrorAction SilentlyContinue
+                foreach ($depCand in $depCandidates) {
+                    $mingwDir = Join-Path $depCand.FullName "mingw64"
+                    $depBin = Join-Path $mingwDir "bin"
+                    if (Test-Path $depBin) {
+                        $depDlls = @('libjpeg-8.dll', 'libpng16-16.dll', 'libturbojpeg.dll', 
+                                     'libgnutls-30.dll', 'libgnutls-openssl-27.dll', 'libgnutlsxx-30.dll',
+                                     'libbrotlicommon.dll', 'libbrotlidec.dll', 'libbrotlienc.dll',
+                                     'libgcrypt-20.dll', 'libp11-kit-0.dll', 'liblzo2-2.dll',
+                                     'libffi-8.dll', 'libnettle-8.dll', 'libhogweed-6.dll',
+                                     'libtasn1-6.dll', 'libunistring-5.dll', 'libgmp-10.dll',
+                                     'libidn2-0.dll', 'libzstd.dll', 'libintl-8.dll',
+                                     'libwinpthread-1.dll')
+                        foreach ($dll in $depDlls) {
+                            $srcDll = Join-Path $depBin $dll
+                            if (Test-Path $srcDll) {
+                                try {
+                                Copy-Item -Path $srcDll -Destination $targetDir -Force -ErrorAction Stop
+                                Write-Host "Copied libvncserver dependency: $dll -> $targetDir"
+                            } catch {
+                                Write-Warning "Failed to copy ${dll}: $_"
+                            }
+                            }
+                        }
+                    }
+                    # Copy p11-kit-trust.dll from lib\pkcs11 directory
+                    $libPkcs11Dir = Join-Path $mingwDir "lib\pkcs11"
+                    if (Test-Path $libPkcs11Dir) {
+                        $p11TrustDll = Join-Path $libPkcs11Dir "p11-kit-trust.dll"
+                        if (Test-Path $p11TrustDll) {
+                            try {
+                                Copy-Item -Path $p11TrustDll -Destination $targetDir -Force -ErrorAction Stop
+                                Write-Host "Copied p11-kit-trust.dll -> $targetDir"
+                            } catch {
+                                Write-Warning "Failed to copy p11-kit-trust.dll: $_"
+                            }
+                        }
+                    }
+                }
+                
+                # Copy libwinpthread-1.dll - prioritize updated version from libvncserver dependence
+                $winpthreadDll = Join-Path $targetDir "libwinpthread-1.dll"
+                $updatedWinpthread = Join-Path $dependenceDir "libwinpthread\mingw64\bin\libwinpthread-1.dll"
+                if (Test-Path $updatedWinpthread) {
+                    try {
+                        Copy-Item -Path $updatedWinpthread -Destination $targetDir -Force -ErrorAction Stop
+                        Write-Host "Copied updated libwinpthread-1.dll from libvncserver dependence -> $targetDir"
+                    } catch {
+                        Write-Warning "Failed to copy updated libwinpthread-1.dll: $_"
+                    }
+                } elseif (-not (Test-Path $winpthreadDll)) {
+                    $qtMinGWDll = "D:\Qt\Tools\mingw1310_64\bin\libwinpthread-1.dll"
+                    if (Test-Path $qtMinGWDll) {
+                        try {
+                            Copy-Item -Path $qtMinGWDll -Destination $targetDir -Force -ErrorAction Stop
+                            Write-Host "Copied libwinpthread-1.dll from Qt MinGW -> $targetDir"
+                        } catch {
+                            Write-Warning "Failed to copy libwinpthread-1.dll: $_"
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     Get-ChildItem -Path $InstallDir -Recurse -Include "*.obj","*.o","*.ilk","*.pdb","CMakeCache.txt","cmake_install.cmake" `
         -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
 }

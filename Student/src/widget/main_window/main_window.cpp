@@ -271,6 +271,10 @@ void MainWindow::onConnected(const QString &sessionToken) {
     m_connectWidget = nullptr;
   }
 
+  // Connect broadcast signals from client
+  connect(m_client.get(), &student::ClassClient::broadcastStarted, this, &MainWindow::onBroadcastStarted);
+  connect(m_client.get(), &student::ClassClient::broadcastStopped, this, &MainWindow::onBroadcastStopped);
+
   m_signInWidget = new SignInWidget(m_client.get(), sessionToken, this);
   activateOrAddSubWindow(m_signInWidget, "Sign In");
   connect(m_signInWidget, &SignInWidget::signedIn, this, &MainWindow::onSignedIn);
@@ -404,4 +408,151 @@ void MainWindow::closeEvent(QCloseEvent *event) {
   }
 
   QMainWindow::closeEvent(event);
+}
+
+// Broadcast slots
+void MainWindow::onBroadcastStarted(const QJsonObject &data) {
+  QString vncIp = data["vnc_ip"].toString();
+  int vncPort = data["vnc_port"].toInt();
+  QString password = data["password"].toString();
+
+  // Close existing broadcast viewer if any
+  if (m_broadcastViewerWidget) {
+    closeSubWindowForWidget(m_broadcastViewerWidget);
+    m_broadcastViewerWidget = nullptr;
+  }
+
+  // Create new broadcast viewer widget
+  m_broadcastViewerWidget = new VncViewerWidget(this);
+  
+  auto *subWindow = ui->mdiArea->addSubWindow(m_broadcastViewerWidget);
+  subWindow->setWindowTitle("Broadcast Viewer");
+  m_broadcastViewerWidget->setContentsMargins(2, 2, 2, 2);
+  subWindow->resize(800, 600);
+  // Disable close button - broadcast can only be stopped by teacher
+  subWindow->setWindowFlags(subWindow->windowFlags() & ~Qt::WindowCloseButtonHint);
+  m_broadcastViewerWidget->show();
+  ui->mdiArea->setActiveSubWindow(subWindow);
+
+  // Connect to VNC server
+  bool success = m_broadcastViewerWidget->connectToServer(vncIp, vncPort, password);
+  if (!success) {
+    QMessageBox::warning(this, "Broadcast Error", "Failed to connect to broadcast server");
+    closeSubWindowForWidget(m_broadcastViewerWidget);
+    m_broadcastViewerWidget = nullptr;
+    return;
+  }
+
+  // Add dynamic BroadCast menu after Activity menu
+  addBroadcastMenu();
+
+  // Connect signals from viewer
+  connect(m_broadcastViewerWidget, &VncViewerWidget::disconnected, this, &MainWindow::onBroadcastStopped);
+  connect(m_broadcastViewerWidget, &VncViewerWidget::connectionError, this, [this](const QString& message) {
+    QMessageBox::warning(this, "Broadcast Error", message);
+    onBroadcastStopped();
+  });
+}
+
+void MainWindow::onBroadcastStopped() {
+  // Remove dynamic BroadCast menu
+  removeBroadcastMenu();
+
+  // Close broadcast viewer widget
+  if (m_broadcastViewerWidget) {
+    m_broadcastViewerWidget->disconnectFromServer();
+    closeSubWindowForWidget(m_broadcastViewerWidget);
+    m_broadcastViewerWidget = nullptr;
+  }
+}
+
+void MainWindow::addBroadcastMenu() {
+  if (m_broadcastMenu) {
+    removeBroadcastMenu();
+  }
+
+  // Create BroadCast menu
+  m_broadcastMenu = new QMenu(tr("BroadCast"), this);
+
+  // Create actions
+  m_actionBroadcastScreenshot = new QAction(tr("Screenshot"), this);
+  m_actionBroadcastZoomIn = new QAction(tr("Zoom In"), this);
+  m_actionBroadcastZoomOut = new QAction(tr("Zoom Out"), this);
+  m_actionBroadcastZoomOriginal = new QAction(tr("Original Size"), this);
+  m_actionBroadcastZoomFit = new QAction(tr("Fit Screen"), this);
+
+  // Connect actions to slots
+  connect(m_actionBroadcastScreenshot, &QAction::triggered, this, &MainWindow::onBroadcastScreenshot);
+  connect(m_actionBroadcastZoomIn, &QAction::triggered, this, &MainWindow::onBroadcastZoomIn);
+  connect(m_actionBroadcastZoomOut, &QAction::triggered, this, &MainWindow::onBroadcastZoomOut);
+  connect(m_actionBroadcastZoomOriginal, &QAction::triggered, this, &MainWindow::onBroadcastZoomOriginal);
+  connect(m_actionBroadcastZoomFit, &QAction::triggered, this, &MainWindow::onBroadcastZoomFit);
+
+  // Add actions to menu
+  m_broadcastMenu->addAction(m_actionBroadcastScreenshot);
+  m_broadcastMenu->addSeparator();
+  m_broadcastMenu->addAction(m_actionBroadcastZoomIn);
+  m_broadcastMenu->addAction(m_actionBroadcastZoomOut);
+  m_broadcastMenu->addAction(m_actionBroadcastZoomOriginal);
+  m_broadcastMenu->addAction(m_actionBroadcastZoomFit);
+
+  // Insert menu after Activity menu
+  ui->menuBar->insertMenu(ui->menuWindow->menuAction(), m_broadcastMenu);
+}
+
+void MainWindow::removeBroadcastMenu() {
+  if (m_broadcastMenu) {
+    ui->menuBar->removeAction(m_broadcastMenu->menuAction());
+    delete m_broadcastMenu;
+    m_broadcastMenu = nullptr;
+  }
+
+  // Delete actions
+  delete m_actionBroadcastScreenshot;
+  m_actionBroadcastScreenshot = nullptr;
+  delete m_actionBroadcastZoomIn;
+  m_actionBroadcastZoomIn = nullptr;
+  delete m_actionBroadcastZoomOut;
+  m_actionBroadcastZoomOut = nullptr;
+  delete m_actionBroadcastZoomOriginal;
+  m_actionBroadcastZoomOriginal = nullptr;
+  delete m_actionBroadcastZoomFit;
+  m_actionBroadcastZoomFit = nullptr;
+}
+
+void MainWindow::onBroadcastScreenshot() {
+  if (m_broadcastViewerWidget) {
+    m_broadcastViewerWidget->takeScreenshot();
+  }
+}
+
+void MainWindow::onBroadcastZoomIn() {
+  if (m_broadcastViewerWidget) {
+    m_broadcastViewerWidget->zoomIn();
+  }
+}
+
+void MainWindow::onBroadcastZoomOut() {
+  if (m_broadcastViewerWidget) {
+    m_broadcastViewerWidget->zoomOut();
+  }
+}
+
+void MainWindow::onBroadcastZoomOriginal() {
+  if (m_broadcastViewerWidget) {
+    m_broadcastViewerWidget->zoomOriginal();
+  }
+}
+
+void MainWindow::onBroadcastZoomFit() {
+  if (m_broadcastViewerWidget) {
+    m_broadcastViewerWidget->zoomFit();
+  }
+}
+
+void MainWindow::onBroadcastViewerConnected(const QString& host, int port, const QString& password) {
+  // This slot is for future use when viewer connects
+  Q_UNUSED(host);
+  Q_UNUSED(port);
+  Q_UNUSED(password);
 }
