@@ -415,6 +415,11 @@ void MainWindow::onBroadcastStarted(const QJsonObject &data) {
   QString vncIp = data["vnc_ip"].toString();
   int vncPort = data["vnc_port"].toInt();
   QString password = data["password"].toString();
+  
+  // Read VNC client settings from server
+  QString encodings = data["encodings"].toString("tight,zrle,raw");
+  int compressLevel = data["compress_level"].toInt(9);
+  int qualityLevel = data["quality_level"].toInt(9);
 
   // Close existing broadcast viewer if any
   if (m_broadcastViewerWidget) {
@@ -424,6 +429,13 @@ void MainWindow::onBroadcastStarted(const QJsonObject &data) {
 
   // Create new broadcast viewer widget
   m_broadcastViewerWidget = new VncViewerWidget(this);
+  
+  // Apply VNC settings from teacher
+  VncClientSettings vncSettings;
+  vncSettings.encodings = encodings;
+  vncSettings.compressLevel = compressLevel;
+  vncSettings.qualityLevel = qualityLevel;
+  m_broadcastViewerWidget->setVncSettings(vncSettings);
   
   auto *subWindow = ui->mdiArea->addSubWindow(m_broadcastViewerWidget);
   subWindow->setWindowTitle("Broadcast Viewer");
@@ -460,8 +472,16 @@ void MainWindow::onBroadcastStopped() {
 
   // Close broadcast viewer widget
   if (m_broadcastViewerWidget) {
+    // Disconnect the signal to prevent re-entry
+    m_broadcastViewerWidget->disconnect(this);
+    
+    // Safely disconnect from server
     m_broadcastViewerWidget->disconnectFromServer();
+    
+    // Close the subwindow
     closeSubWindowForWidget(m_broadcastViewerWidget);
+    
+    // Release the widget
     m_broadcastViewerWidget = nullptr;
   }
 }

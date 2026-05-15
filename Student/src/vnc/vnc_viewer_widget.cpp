@@ -39,14 +39,15 @@ void hookGotFrameBufferUpdate(rfbClient* client, int x, int y, int w, int h) {
 }
 
 // VncClientWorker implementation
-VncClientWorker::VncClientWorker(const QString& host, int port, const QString& password)
+VncClientWorker::VncClientWorker(const QString& host, int port, const QString& password, const VncClientSettings& settings)
     : m_host(host),
       m_port(port),
       m_password(password),
       m_connected(false),
       m_rfbClient(nullptr),
       m_width(0),
-      m_height(0)
+      m_height(0),
+      m_settings(settings)
 {
 }
 
@@ -85,8 +86,8 @@ void VncClientWorker::run()
     m_rfbClient->connectTimeout = 10;
     m_rfbClient->readTimeout = 30;
     
-    // Request Tight encoding for better compression and performance
-    m_rfbClient->appData.encodingsString = "tight,zrle,raw";
+    // Request encodings from server settings
+    m_rfbClient->appData.encodingsString = strdup(m_settings.encodings.toUtf8().constData());
 
     if (rfbInitClient(m_rfbClient, nullptr, nullptr) == FALSE) {
         QString error = QString("Failed to initialize VNC client. Host: %1:%2").arg(m_host).arg(m_port);
@@ -113,9 +114,20 @@ void VncClientWorker::run()
 
     // Event loop
     while (m_connected && m_rfbClient) {
-        if (WaitForMessage(m_rfbClient, 10) > 0) {
+        if (!m_connected) break;
+        
+        int ret = WaitForMessage(m_rfbClient, 50);
+        if (ret < 0) {
+            // Connection error or disconnected
+            qDebug() << "VNC connection error, exiting event loop";
+            break;
+        }
+        
+        if (ret > 0 && m_connected) {
             HandleRFBServerMessage(m_rfbClient);
         }
+        
+        // Small delay to prevent CPU hogging
         QThread::msleep(1);
     }
 
@@ -128,14 +140,21 @@ void VncClientWorker::stop()
 {
     m_connected = false;
     
-    if (m_rfbClient && m_rfbClient->sock >= 0) {
-        shutdown(m_rfbClient->sock, SD_BOTH);
+    if (m_rfbClient) {
+        if (m_rfbClient->sock >= 0) {
+            shutdown(m_rfbClient->sock, SD_BOTH);
+        }
     }
 }
 
 void VncClientWorker::cleanup()
 {
     if (m_rfbClient) {
+        // Free encodingsString if we allocated it
+        if (m_rfbClient->appData.encodingsString) {
+            free(const_cast<char*>(m_rfbClient->appData.encodingsString));
+            m_rfbClient->appData.encodingsString = nullptr;
+        }
         rfbClientCleanup(m_rfbClient);
         m_rfbClient = nullptr;
     }
@@ -193,6 +212,16 @@ VncViewerWidget::VncViewerWidget(QWidget* parent)
 {
     setMinimumSize(320, 240);
     setMouseTracking(true);
+    
+    // Default settings - will be overridden by server settings
+    m_vncSettings.encodings = "tight,zrle,raw";
+    m_vncSettings.compressLevel = 9;
+    m_vncSettings.qualityLevel = 9;
+}
+
+void VncViewerWidget::setVncSettings(const VncClientSettings& settings)
+{
+    m_vncSettings = settings;
 }
 
 VncViewerWidget::~VncViewerWidget()
@@ -207,9 +236,10 @@ bool VncViewerWidget::connectToServer(const QString& host, int port, const QStri
     }
 
     qDebug() << "VncViewerWidget connecting to" << host << ":" << port;
+    qDebug() << "Using encodings:" << m_vncSettings.encodings;
 
     // Create worker object (not a UI component)
-    m_worker = new VncClientWorker(host, port, password);
+    m_worker = new VncClientWorker(host, port, password, m_vncSettings);
     m_workerThread = new QThread();
 
     // Connect signals and slots
@@ -231,6 +261,12 @@ bool VncViewerWidget::connectToServer(const QString& host, int port, const QStri
 
 void VncViewerWidget::disconnectFromServer()
 {
+    if (!m_connected) {
+        return;
+    }
+    
+    m_connected = false;
+    
     if (m_worker) {
         m_worker->stop();
     }
@@ -242,11 +278,10 @@ void VncViewerWidget::disconnectFromServer()
             m_workerThread->terminate();
             m_workerThread->wait();
         }
+        m_workerThread = nullptr;
     }
-
-    m_connected = false;
+    
     m_worker = nullptr;
-    m_workerThread = nullptr;
     
     m_framebufferMutex.lock();
     m_framebuffer = QImage();

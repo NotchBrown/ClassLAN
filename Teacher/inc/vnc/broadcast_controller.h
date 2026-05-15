@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QString>
 #include <QJsonObject>
+#include <QSettings>
 #include "vnc_server_manager.h"
 
 class ClassServer;

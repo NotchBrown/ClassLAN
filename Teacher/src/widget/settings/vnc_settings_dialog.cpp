@@ -6,44 +6,78 @@ VncSettingsDialog::VncSettingsDialog(QWidget *parent)
     , ui(new Ui::VncSettingsDialog)
 {
     ui->setupUi(this);
+    
+    // Populate encoding options
+    ui->comboBoxEncodings->addItem("Tight, ZRLE, Raw", "tight,zrle,raw");
+    ui->comboBoxEncodings->addItem("Tight Only", "tight");
+    ui->comboBoxEncodings->addItem("ZRLE Only", "zrle");
+    ui->comboBoxEncodings->addItem("Raw Only", "raw");
+    ui->comboBoxEncodings->addItem("Tight, ZRLE", "tight,zrle");
+    ui->comboBoxEncodings->addItem("Tight, Raw", "tight,raw");
 }
 
 VncSettingsDialog::~VncSettingsDialog() = default;
 
-int VncSettingsDialog::getVncStartPort() const
-{
-    return ui->spinBoxStartPort->value();
-}
-
-int VncSettingsDialog::getVncEndPort() const
-{
-    return ui->spinBoxEndPort->value();
-}
-
-bool VncSettingsDialog::getAutoStartBroadcast() const
-{
-    return ui->checkBoxAutoStart->isChecked();
-}
-
+// VNC Server settings
 int VncSettingsDialog::getCaptureInterval() const
 {
     return ui->spinBoxCaptureInterval->value();
 }
 
-void VncSettingsDialog::setDefaults(int startPort, int endPort, bool autoStart, int interval)
+int VncSettingsDialog::getDeferUpdateTime() const
 {
-    ui->spinBoxStartPort->setValue(startPort);
-    ui->spinBoxEndPort->setValue(endPort);
-    ui->checkBoxAutoStart->setChecked(autoStart);
-    ui->spinBoxCaptureInterval->setValue(interval);
+    return ui->spinBoxDeferUpdate->value();
+}
+
+int VncSettingsDialog::getMaxRectsPerUpdate() const
+{
+    return ui->spinBoxMaxRects->value();
+}
+
+bool VncSettingsDialog::getCaptureCursor() const
+{
+    return ui->checkBoxCaptureCursor->isChecked();
+}
+
+// VNC Client settings
+QString VncSettingsDialog::getEncodingsString() const
+{
+    return ui->comboBoxEncodings->currentData().toString();
+}
+
+int VncSettingsDialog::getCompressLevel() const
+{
+    return ui->spinBoxCompressLevel->value();
+}
+
+int VncSettingsDialog::getQualityLevel() const
+{
+    return ui->spinBoxQuality->value();
+}
+
+void VncSettingsDialog::setDefaults(int captureInterval, int deferUpdateTime, 
+                                    int maxRectsPerUpdate, bool captureCursor,
+                                    const QString& encodings, int compressLevel, 
+                                    int qualityLevel)
+{
+    // VNC Server settings
+    ui->spinBoxCaptureInterval->setValue(captureInterval);
+    ui->spinBoxDeferUpdate->setValue(deferUpdateTime);
+    ui->spinBoxMaxRects->setValue(maxRectsPerUpdate);
+    ui->checkBoxCaptureCursor->setChecked(captureCursor);
+    
+    // VNC Client settings
+    int index = ui->comboBoxEncodings->findData(encodings);
+    if (index >= 0) {
+        ui->comboBoxEncodings->setCurrentIndex(index);
+    } else {
+        ui->comboBoxEncodings->setCurrentIndex(0);
+    }
+    ui->spinBoxCompressLevel->setValue(compressLevel);
+    ui->spinBoxQuality->setValue(qualityLevel);
 }
 
 void VncSettingsDialog::accept()
 {
-    if (ui->spinBoxStartPort->value() >= ui->spinBoxEndPort->value()) {
-        QMessageBox::warning(this, "Invalid Settings", "Start port must be less than end port");
-        return;
-    }
-    
     QDialog::accept();
 }

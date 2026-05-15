@@ -459,12 +459,20 @@ void MainWindow::openVncSettings() {
     m_vncSettingsDialog = new VncSettingsDialog(this);
     
     QSettings settings("ClassLAN", "Teacher");
-    int startPort = settings.value("VncSettings/startPort", 5900).toInt();
-    int endPort = settings.value("VncSettings/endPort", 5999).toInt();
-    bool autoStart = settings.value("VncSettings/autoStart", false).toBool();
-    int interval = settings.value("VncSettings/captureInterval", 50).toInt();
     
-    m_vncSettingsDialog->setDefaults(startPort, endPort, autoStart, interval);
+    // VNC Server settings
+    int captureInterval = settings.value("VncServer/captureInterval", 16).toInt();
+    int deferUpdateTime = settings.value("VncServer/deferUpdateTime", 15).toInt();
+    int maxRectsPerUpdate = settings.value("VncServer/maxRectsPerUpdate", 500).toInt();
+    bool captureCursor = settings.value("VncServer/captureCursor", true).toBool();
+    
+    // VNC Client settings
+    QString encodings = settings.value("VncClient/encodings", "tight,zrle,raw").toString();
+    int compressLevel = settings.value("VncClient/compressLevel", 9).toInt();
+    int qualityLevel = settings.value("VncClient/qualityLevel", 9).toInt();
+    
+    m_vncSettingsDialog->setDefaults(captureInterval, deferUpdateTime, maxRectsPerUpdate,
+                                     captureCursor, encodings, compressLevel, qualityLevel);
     activateOrAddSubWindow(m_vncSettingsDialog, "VNC Settings");
     connect(m_vncSettingsDialog, &QObject::destroyed, this, [this]() { m_vncSettingsDialog = nullptr; });
 
@@ -472,12 +480,19 @@ void MainWindow::openVncSettings() {
       if (!m_vncSettingsDialog) return;
       
       QSettings settings("ClassLAN", "Teacher");
-      settings.setValue("VncSettings/startPort", m_vncSettingsDialog->getVncStartPort());
-      settings.setValue("VncSettings/endPort", m_vncSettingsDialog->getVncEndPort());
-      settings.setValue("VncSettings/autoStart", m_vncSettingsDialog->getAutoStartBroadcast());
-      settings.setValue("VncSettings/captureInterval", m_vncSettingsDialog->getCaptureInterval());
       
-      statusBar()->showMessage("VNC settings updated", 3000);
+      // VNC Server settings
+      settings.setValue("VncServer/captureInterval", m_vncSettingsDialog->getCaptureInterval());
+      settings.setValue("VncServer/deferUpdateTime", m_vncSettingsDialog->getDeferUpdateTime());
+      settings.setValue("VncServer/maxRectsPerUpdate", m_vncSettingsDialog->getMaxRectsPerUpdate());
+      settings.setValue("VncServer/captureCursor", m_vncSettingsDialog->getCaptureCursor());
+      
+      // VNC Client settings
+      settings.setValue("VncClient/encodings", m_vncSettingsDialog->getEncodingsString());
+      settings.setValue("VncClient/compressLevel", m_vncSettingsDialog->getCompressLevel());
+      settings.setValue("VncClient/qualityLevel", m_vncSettingsDialog->getQualityLevel());
+      
+      statusBar()->showMessage("VNC settings updated (takes effect on next broadcast)", 5000);
       closeSubWindowForWidget(m_vncSettingsDialog);
     });
 

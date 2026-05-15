@@ -5,9 +5,16 @@
 #include <QImage>
 #include <QThread>
 #include <QMutex>
+#include <QString>
 #include <rfb/rfbclient.h>
 
 class VncClientWorker;
+
+struct VncClientSettings {
+    QString encodings = "tight,zrle,raw";  // preferred encodings from server
+    int compressLevel = 9;                 // zlib compression level (1-9)
+    int qualityLevel = 9;                  // quality level (1-9)
+};
 
 class VncViewerWidget : public QWidget
 {
@@ -18,6 +25,8 @@ public:
 
     bool connectToServer(const QString& host, int port, const QString& password = "");
     void disconnectFromServer();
+    
+    void setVncSettings(const VncClientSettings& settings);
 
     void takeScreenshot();
     void zoomIn();
@@ -47,6 +56,8 @@ private:
     QImage m_framebuffer;
     QMutex m_framebufferMutex;
     
+    VncClientSettings m_vncSettings;
+    
     VncClientWorker* m_worker;
     QThread* m_workerThread;
 };
@@ -55,7 +66,7 @@ class VncClientWorker : public QObject
 {
     Q_OBJECT
 public:
-    VncClientWorker(const QString& host, int port, const QString& password);
+    VncClientWorker(const QString& host, int port, const QString& password, const VncClientSettings& settings);
     ~VncClientWorker();
 
     void run();
@@ -82,6 +93,7 @@ private:
     QMutex m_framebufferMutex;
     int m_width;
     int m_height;
+    VncClientSettings m_settings;
 };
 
 #endif // VNC_VIEWER_WIDGET_H

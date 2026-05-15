@@ -14,12 +14,20 @@ public:
   explicit VncSettingsDialog(QWidget *parent = nullptr);
   ~VncSettingsDialog() override;
   
-  int getVncStartPort() const;
-  int getVncEndPort() const;
-  bool getAutoStartBroadcast() const;
+  // VNC Server settings
   int getCaptureInterval() const;
+  int getDeferUpdateTime() const;
+  int getMaxRectsPerUpdate() const;
+  bool getCaptureCursor() const;
   
-  void setDefaults(int startPort, int endPort, bool autoStart, int interval);
+  // VNC Client settings
+  QString getEncodingsString() const;
+  int getCompressLevel() const;
+  int getQualityLevel() const;
+  
+  void setDefaults(int captureInterval, int deferUpdateTime, int maxRectsPerUpdate,
+                   bool captureCursor, const QString& encodings,
+                   int compressLevel, int qualityLevel);
 
 protected:
   void accept() override;

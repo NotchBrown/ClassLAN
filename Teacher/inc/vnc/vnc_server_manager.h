@@ -5,6 +5,7 @@
 #include <QThread>
 #include <QTimer>
 #include <QMutex>
+#include <QString>
 #include <rfb/rfb.h>
 #include <windows.h>
 #include <dxgi1_2.h>
@@ -38,11 +39,26 @@ public:
         MonitorOnly
     };
 
+    // Settings struct for VNC configuration
+    struct ServerSettings {
+        int captureInterval = 16;      // ms
+        int deferUpdateTime = 15;      // ms
+        int maxRectsPerUpdate = 500;   // max rectangles per update
+        bool captureCursor = true;     // capture mouse cursor
+        QString encodings = "tight,zrle,raw";  // preferred encodings
+        int compressLevel = 9;         // zlib compression level (1-9)
+        int qualityLevel = 9;          // quality level (1-9)
+    };
+
     explicit VncServerManager(QObject* parent = nullptr);
     ~VncServerManager();
 
     int getPort() const;
     bool isRunning() const;
+    
+    // Settings management
+    void setServerSettings(const ServerSettings& settings);
+    ServerSettings getServerSettings() const;
 
 public slots:
     bool startServer(ServerMode mode = ServerMode::BroadcastOnly, const QString& password = "");
@@ -68,9 +84,10 @@ private:
     unsigned char* m_framebuffer = nullptr;
     int m_screenWidth = 0;
     int m_screenHeight = 0;
-    int m_captureInterval = 100;
     bool m_initialized = false;
     QMutex* m_framebufferMutex = nullptr;
+
+    ServerSettings m_settings;
 
     QTimer* m_captureTimer = nullptr;
     QThread* m_workerThread = nullptr;
@@ -82,7 +99,8 @@ class ServerWorker : public QObject
 {
     Q_OBJECT
 public:
-    ServerWorker(int port, unsigned char* framebuffer, int width, int height, QMutex* mutex);
+    ServerWorker(int port, unsigned char* framebuffer, int width, int height, 
+                 QMutex* mutex, const VncServerManager::ServerSettings& settings);
     ~ServerWorker();
 
     void stop();
@@ -104,6 +122,7 @@ private:
     QMutex* m_framebufferMutex;
     bool m_running;
     rfbScreenInfoPtr m_rfbScreen;
+    VncServerManager::ServerSettings m_settings;
 };
 
 class ScreenCaptureThread : public QThread
@@ -113,6 +132,7 @@ public:
     explicit ScreenCaptureThread(QObject* parent = nullptr);
     void stop();
     void setCaptureInterval(int interval);
+    void setCaptureCursor(bool capture);
 
     unsigned char* framebuffer() const;
     int screenWidth() const;
@@ -132,7 +152,8 @@ private:
     void drawPointer(PTR_INFO* ptrInfo);
 
     bool m_running = false;
-    int m_captureInterval = 33;
+    int m_captureInterval = 16;
+    bool m_captureCursor = true;
     unsigned char* m_framebuffer = nullptr;
     int m_screenWidth = 0;
     int m_screenHeight = 0;

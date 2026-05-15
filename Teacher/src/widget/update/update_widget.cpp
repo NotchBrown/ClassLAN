@@ -46,7 +46,7 @@ void UpdateWidget::on_btnCheckUpdate_clicked()
 
 void UpdateWidget::checkForUpdates()
 {
-    QUrl url("https://gitee.com/api/v5/repos/your-username/classlan/releases/latest");
+    QUrl url("https://gitee.com/api/v5/repos/guo-zongbo/class-lan/releases/latest");
     QNetworkRequest request(url);
     request.setHeader(QNetworkRequest::UserAgentHeader, "ClassLAN Update Check");
     

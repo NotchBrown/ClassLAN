@@ -240,10 +240,9 @@ void ScreenCaptureThread::run() {
             ptrInfo.Visible = frameInfo.PointerPosition.Visible != 0;
         }
 
-        if (ptrInfo.Visible && ptrShapeChanged && ptrInfo.PtrShapeBuffer && ptrInfo.ShapeInfo.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_COLOR) {
+        if (m_captureCursor && ptrInfo.Visible && ptrInfo.PtrShapeBuffer) {
             QMutexLocker locker(&m_framebufferMutex);
             drawPointer(&ptrInfo);
-            ptrShapeChanged = false;
         }
 
         pDeskDupl->ReleaseFrame();
@@ -272,7 +271,7 @@ void ScreenCaptureThread::run() {
 }
 
 void ScreenCaptureThread::drawPointer(PTR_INFO* ptrInfo) {
-    if (!ptrInfo || !ptrInfo->PtrShapeBuffer || ptrInfo->ShapeInfo.Type != DXGI_OUTDUPL_POINTER_SHAPE_TYPE_COLOR) {
+    if (!ptrInfo || !ptrInfo->PtrShapeBuffer || !ptrInfo->Visible) {
         return;
     }
 
@@ -283,24 +282,87 @@ void ScreenCaptureThread::drawPointer(PTR_INFO* ptrInfo) {
     int startX = ptrInfo->Position.x;
     int startY = ptrInfo->Position.y;
 
-    for (UINT y = 0; y < height; ++y) {
-        int dstY = startY + y;
-        if (dstY < 0 || dstY >= m_screenHeight) continue;
+    if (ptrInfo->ShapeInfo.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_COLOR) {
+        // Color cursor - 32-bit RGBA
+        for (UINT y = 0; y < height; ++y) {
+            int dstY = startY + y;
+            if (dstY < 0 || dstY >= m_screenHeight) continue;
 
-        for (UINT x = 0; x < width; ++x) {
-            int dstX = startX + x;
-            if (dstX < 0 || dstX >= m_screenWidth) continue;
+            for (UINT x = 0; x < width; ++x) {
+                int dstX = startX + x;
+                if (dstX < 0 || dstX >= m_screenWidth) continue;
 
-            const unsigned char* srcPixel = ptrInfo->PtrShapeBuffer + y * pitch + x * 4;
-            unsigned char* dstPixel = m_framebuffer + dstY * m_screenWidth * 4 + dstX * 4;
+                const unsigned char* srcPixel = ptrInfo->PtrShapeBuffer + y * pitch + x * 4;
+                unsigned char* dstPixel = m_framebuffer + dstY * m_screenWidth * 4 + dstX * 4;
 
-            unsigned char alpha = srcPixel[3];
-            if (alpha > 0) {
-                float alphaF = alpha / 255.0f;
-                dstPixel[0] = (unsigned char)(srcPixel[0] * alphaF + dstPixel[0] * (1 - alphaF));
-                dstPixel[1] = (unsigned char)(srcPixel[1] * alphaF + dstPixel[1] * (1 - alphaF));
-                dstPixel[2] = (unsigned char)(srcPixel[2] * alphaF + dstPixel[2] * (1 - alphaF));
+                unsigned char alpha = srcPixel[3];
+                if (alpha > 0) {
+                    float alphaF = alpha / 255.0f;
+                    dstPixel[0] = (unsigned char)(srcPixel[0] * alphaF + dstPixel[0] * (1 - alphaF));
+                    dstPixel[1] = (unsigned char)(srcPixel[1] * alphaF + dstPixel[1] * (1 - alphaF));
+                    dstPixel[2] = (unsigned char)(srcPixel[2] * alphaF + dstPixel[2] * (1 - alphaF));
+                    dstPixel[3] = 255;
+                }
+            }
+        }
+    } else if (ptrInfo->ShapeInfo.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME) {
+        // Monochrome cursor - 1-bit per pixel with XOR and AND masks
+        UINT rowBytes = (width + 7) / 8;
+        BYTE* xorMask = ptrInfo->PtrShapeBuffer;
+        BYTE* andMask = ptrInfo->PtrShapeBuffer + rowBytes * height;
+
+        for (UINT y = 0; y < height; ++y) {
+            int dstY = startY + y;
+            if (dstY < 0 || dstY >= m_screenHeight) continue;
+
+            for (UINT x = 0; x < width; ++x) {
+                int dstX = startX + x;
+                if (dstX < 0 || dstX >= m_screenWidth) continue;
+
+                unsigned char* dstPixel = m_framebuffer + dstY * m_screenWidth * 4 + dstX * 4;
+
+                UINT byteIdx = x / 8;
+                UINT bitIdx = 7 - (x % 8);
+                bool xorBit = (xorMask[y * rowBytes + byteIdx] >> bitIdx) & 1;
+                bool andBit = (andMask[y * rowBytes + byteIdx] >> bitIdx) & 1;
+
+                if (!andBit) {
+                    continue;
+                }
+
+                if (xorBit) {
+                    dstPixel[0] = 255 - dstPixel[0];
+                    dstPixel[1] = 255 - dstPixel[1];
+                    dstPixel[2] = 255 - dstPixel[2];
+                } else {
+                    dstPixel[0] = 255;
+                    dstPixel[1] = 255;
+                    dstPixel[2] = 255;
+                }
                 dstPixel[3] = 255;
+            }
+        }
+    } else {
+        // Unknown cursor type - draw a simple placeholder
+        int cursorSize = qMin((int)width, (int)height);
+        cursorSize = qMin(cursorSize, 32);
+        
+        for (int y = 0; y < cursorSize; ++y) {
+            int dstY = startY + y;
+            if (dstY < 0 || dstY >= m_screenHeight) continue;
+
+            for (int x = 0; x < cursorSize; ++x) {
+                int dstX = startX + x;
+                if (dstX < 0 || dstX >= m_screenWidth) continue;
+
+                unsigned char* dstPixel = m_framebuffer + dstY * m_screenWidth * 4 + dstX * 4;
+                
+                if (x == cursorSize/2 || y == cursorSize/2) {
+                    dstPixel[0] = 255;
+                    dstPixel[1] = 0;
+                    dstPixel[2] = 0;
+                    dstPixel[3] = 255;
+                }
             }
         }
     }
@@ -330,6 +392,10 @@ void ScreenCaptureThread::setCaptureInterval(int interval) {
     m_captureInterval = interval;
 }
 
+void ScreenCaptureThread::setCaptureCursor(bool capture) {
+    m_captureCursor = capture;
+}
+
 VncServerManager::VncServerManager(QObject* parent)
     : QObject(parent),
       m_port(0),
@@ -337,12 +403,21 @@ VncServerManager::VncServerManager(QObject* parent)
       m_framebuffer(nullptr),
       m_screenWidth(0),
       m_screenHeight(0),
-      m_captureInterval(33),
       m_initialized(false),
       m_framebufferMutex(new QMutex()),
       m_captureThread(nullptr),
       m_captureTimer(nullptr)
 {
+}
+
+void VncServerManager::setServerSettings(const ServerSettings& settings)
+{
+    m_settings = settings;
+}
+
+VncServerManager::ServerSettings VncServerManager::getServerSettings() const
+{
+    return m_settings;
 }
 
 VncServerManager::~VncServerManager()
@@ -376,9 +451,14 @@ bool VncServerManager::startServer(ServerMode mode, const QString& password) {
     }
 
     qDebug() << "Using port:" << m_port;
+    qDebug() << "Capture interval:" << m_settings.captureInterval << "ms";
+    qDebug() << "Defer update time:" << m_settings.deferUpdateTime << "ms";
+    qDebug() << "Max rects per update:" << m_settings.maxRectsPerUpdate;
+    qDebug() << "Capture cursor:" << m_settings.captureCursor;
 
     m_captureThread = new ScreenCaptureThread();
-    m_captureThread->setCaptureInterval(m_captureInterval);
+    m_captureThread->setCaptureInterval(m_settings.captureInterval);
+    m_captureThread->setCaptureCursor(m_settings.captureCursor);
 
     connect(m_captureThread, &ScreenCaptureThread::dxgiInitialized, this, &VncServerManager::onDxgiInitialized);
     connect(m_captureThread, &ScreenCaptureThread::framebufferCaptured, this, &VncServerManager::onFrameCaptured);
@@ -399,7 +479,7 @@ void VncServerManager::onDxgiInitialized(int width, int height) {
     qDebug() << "Framebuffer initialized:" << m_screenWidth << "x" << m_screenHeight;
 
     m_workerThread = new QThread();
-    m_serverWorker = new ServerWorker(m_port, m_framebuffer, m_screenWidth, m_screenHeight, m_framebufferMutex);
+    m_serverWorker = new ServerWorker(m_port, m_framebuffer, m_screenWidth, m_screenHeight, m_framebufferMutex, m_settings);
 
     connect(m_workerThread, &QThread::started, m_serverWorker, &ServerWorker::run);
     connect(m_serverWorker, &ServerWorker::serverStarted, this, &VncServerManager::onServerStarted);
@@ -491,14 +571,16 @@ void VncServerManager::stopServer() {
     emit serverStopped();
 }
 
-ServerWorker::ServerWorker(int port, unsigned char* framebuffer, int width, int height, QMutex* mutex)
+ServerWorker::ServerWorker(int port, unsigned char* framebuffer, int width, int height, 
+                           QMutex* mutex, const VncServerManager::ServerSettings& settings)
     : m_port(port),
       m_framebuffer(framebuffer),
       m_screenWidth(width),
       m_screenHeight(height),
       m_framebufferMutex(mutex),
       m_running(false),
-      m_rfbScreen(nullptr)
+      m_rfbScreen(nullptr),
+      m_settings(settings)
 {
 }
 
