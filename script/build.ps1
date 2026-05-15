@@ -163,7 +163,7 @@ function Invoke-ProjectBuild {
                              'libffi-8.dll', 'libnettle-8.dll', 'libhogweed-6.dll',
                              'libtasn1-6.dll', 'libunistring-5.dll', 'libgmp-10.dll',
                              'libidn2-0.dll', 'libzstd.dll', 'libintl-8.dll',
-                             'libwinpthread-1.dll')
+                             'libwinpthread-1.dll', 'zlib1.dll', 'libgpg-error-0.dll', 'libiconv-2.dll')
                 foreach ($dll in $depDlls) {
                     $srcDll = Join-Path $depBin $dll
                     if (Test-Path $srcDll) {

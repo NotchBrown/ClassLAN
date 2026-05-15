@@ -84,6 +84,9 @@ void VncClientWorker::run()
     // Set timeout
     m_rfbClient->connectTimeout = 10;
     m_rfbClient->readTimeout = 30;
+    
+    // Request Tight encoding for better compression and performance
+    m_rfbClient->appData.encodingsString = "tight,zrle,raw";
 
     if (rfbInitClient(m_rfbClient, nullptr, nullptr) == FALSE) {
         QString error = QString("Failed to initialize VNC client. Host: %1:%2").arg(m_host).arg(m_port);

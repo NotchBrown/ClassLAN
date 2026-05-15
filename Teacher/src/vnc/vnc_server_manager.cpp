@@ -528,7 +528,9 @@ void ServerWorker::run()
     m_rfbScreen->desktopName = (char*)"ClassLAN Broadcast";
     m_rfbScreen->alwaysShared = true;
     m_rfbScreen->handleEventsEagerly = true;
-    m_rfbScreen->deferUpdateTime = 5;
+    
+    // Optimized settings for better performance
+    m_rfbScreen->deferUpdateTime = 15;
     m_rfbScreen->cursor = nullptr;
     m_rfbScreen->port = m_port;
     m_rfbScreen->ipv6port = m_port;
@@ -542,7 +544,9 @@ void ServerWorker::run()
     m_rfbScreen->serverFormat.trueColour = true;
     m_rfbScreen->serverFormat.bitsPerPixel = 32;
     m_rfbScreen->serverFormat.depth = 24;
-    m_rfbScreen->maxRectsPerUpdate = 200;
+    
+    // Performance optimizations
+    m_rfbScreen->maxRectsPerUpdate = 500;
 
     rfbInitServer(m_rfbScreen);
     qDebug() << "VNC server initialized";
