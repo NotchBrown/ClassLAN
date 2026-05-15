@@ -64,6 +64,7 @@ private slots:
   void onBroadcastZoomOut();
   void onBroadcastZoomOriginal();
   void onBroadcastZoomFit();
+  void checkForUpdatesSilently();
 
 private:
   void activateOrAddSubWindow(QWidget *widget, const QString &title);

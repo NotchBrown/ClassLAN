@@ -14,7 +14,7 @@ class UpdateWidget : public QWidget
     Q_OBJECT
 
 public:
-    explicit UpdateWidget(QWidget *parent = nullptr);
+    explicit UpdateWidget(QWidget *parent = nullptr, bool autoCheck = false);
     ~UpdateWidget();
 
 signals:
@@ -33,6 +33,7 @@ private:
     QNetworkAccessManager* m_networkManager;
     QString m_latestVersion;
     QString m_downloadUrl;
+    bool m_autoCheckMode;
 
     void checkForUpdates();
     void downloadUpdate(const QString& url);

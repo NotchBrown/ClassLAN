@@ -13,6 +13,13 @@
 #include <QHostAddress>
 #include <QNetworkInterface>
 #include <QLabel>
+#include <QTimer>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QUrl>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_unique<Ui::MainWindow>()) {
   ui->setupUi(this);
@@ -56,6 +63,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), ui(std::make_uniq
   if (m_actionChat) connect(m_actionChat, &QAction::triggered, this, &MainWindow::onChatTriggered);
 
   updateWindowMenu();
+  
+  QTimer::singleShot(1000, this, [this]() {
+    checkForUpdatesSilently();
+  });
 }
 
 MainWindow::~MainWindow() = default;
@@ -223,6 +234,56 @@ void MainWindow::openUpdate() {
   }
 
   activateOrAddSubWindow(m_updateWidget, "Update");
+}
+
+void MainWindow::checkForUpdatesSilently() {
+  QNetworkAccessManager* networkManager = new QNetworkAccessManager(this);
+  QUrl url("https://gitee.com/api/v5/repos/guo-zongbo/class-lan/releases/latest");
+  QNetworkRequest request(url);
+  request.setHeader(QNetworkRequest::UserAgentHeader, "ClassLAN Update Check");
+  
+  QNetworkReply* reply = networkManager->get(request);
+  
+  connect(reply, &QNetworkReply::finished, this, [this, reply, networkManager]() {
+    if (reply->error() != QNetworkReply::NoError) {
+      reply->deleteLater();
+      networkManager->deleteLater();
+      return;
+    }
+    
+    QByteArray data = reply->readAll();
+    QJsonDocument doc = QJsonDocument::fromJson(data);
+    
+    if (!doc.isObject()) {
+      reply->deleteLater();
+      networkManager->deleteLater();
+      return;
+    }
+    
+    QJsonObject obj = doc.object();
+    if (!obj.contains("tag_name")) {
+      reply->deleteLater();
+      networkManager->deleteLater();
+      return;
+    }
+    
+    QString latestVersion = obj["tag_name"].toString();
+    QString currentVersion = QString("v%1").arg(student::kVersion);
+    
+    if (latestVersion != currentVersion) {
+      QMessageBox::StandardButton result = QMessageBox::question(this, "Update Available",
+        QString("New version %1 is available!\n\nYour current version: %2\n\nWould you like to update now?")
+        .arg(latestVersion).arg(currentVersion),
+        QMessageBox::Yes | QMessageBox::No);
+      
+      if (result == QMessageBox::Yes) {
+        openUpdate();
+      }
+    }
+    
+    reply->deleteLater();
+    networkManager->deleteLater();
+  });
 }
 
 void MainWindow::openCertificateManager() {

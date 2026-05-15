@@ -8,12 +8,14 @@
 #include <QFile>
 #include <QDir>
 #include <QDesktopServices>
+#include <QTimer>
 
-UpdateWidget::UpdateWidget(QWidget *parent) :
+UpdateWidget::UpdateWidget(QWidget *parent, bool autoCheck) :
     QWidget(parent),
     ui(new Ui::UpdateWidget),
     m_networkManager(new QNetworkAccessManager(this)),
-    m_latestVersion("")
+    m_latestVersion(""),
+    m_autoCheckMode(autoCheck)
 {
     ui->setupUi(this);
     
@@ -21,6 +23,14 @@ UpdateWidget::UpdateWidget(QWidget *parent) :
     
     connect(m_networkManager, &QNetworkAccessManager::finished,
             this, &UpdateWidget::onCheckUpdateFinished);
+    
+    if (m_autoCheckMode) {
+        ui->btnCheckUpdate->setVisible(false);
+        ui->btnClose->setVisible(false);
+        ui->btnUpdate->setEnabled(false);
+        ui->labelLatestVersionValue->setText("Checking...");
+        checkForUpdates();
+    }
 }
 
 UpdateWidget::~UpdateWidget()
@@ -55,12 +65,18 @@ void UpdateWidget::checkForUpdates()
 
 void UpdateWidget::onCheckUpdateFinished(QNetworkReply* reply)
 {
-    ui->btnCheckUpdate->setEnabled(true);
+    if (!m_autoCheckMode) {
+        ui->btnCheckUpdate->setEnabled(true);
+    }
     
     if (reply->error() != QNetworkReply::NoError) {
         ui->labelLatestVersionValue->setText("Failed to check");
         ui->labelStatus->setText("Error: " + reply->errorString());
         reply->deleteLater();
+        
+        if (m_autoCheckMode) {
+            QTimer::singleShot(100, this, &UpdateWidget::close);
+        }
         return;
     }
     
@@ -68,21 +84,39 @@ void UpdateWidget::onCheckUpdateFinished(QNetworkReply* reply)
     reply->deleteLater();
     
     if (parseVersionInfo(data)) {
-        QString current = getCurrentVersion().mid(1);
-        QString latest = m_latestVersion.mid(1);
-        
         ui->labelLatestVersionValue->setText(m_latestVersion);
         
-        if (latest > current) {
+        if (m_latestVersion != getCurrentVersion()) {
             ui->labelStatus->setText("New version available!");
             ui->btnUpdate->setEnabled(true);
+            
+            if (m_autoCheckMode) {
+                QMessageBox::StandardButton result = QMessageBox::question(nullptr, "Update Available",
+                    QString("New version %1 is available!\n\nYour current version: %2\n\nWould you like to update now?")
+                    .arg(m_latestVersion).arg(getCurrentVersion()),
+                    QMessageBox::Yes | QMessageBox::No);
+                
+                if (result == QMessageBox::Yes) {
+                    on_btnUpdate_clicked();
+                } else {
+                    close();
+                }
+            }
         } else {
             ui->labelStatus->setText("You have the latest version.");
             ui->btnUpdate->setEnabled(false);
+            
+            if (m_autoCheckMode) {
+                QTimer::singleShot(100, this, &UpdateWidget::close);
+            }
         }
     } else {
         ui->labelLatestVersionValue->setText("Failed to parse");
         ui->labelStatus->setText("Error parsing version info");
+        
+        if (m_autoCheckMode) {
+            QTimer::singleShot(100, this, &UpdateWidget::close);
+        }
     }
 }
 

@@ -66,6 +66,7 @@ private slots:
   void onScreenCaptureReceived(const QString &clientId, const QString &studentId, const QByteArray &jpegData, int width, int height);
   void onScreenWindowClosed(const QString &clientId);
   void onBroadcastTeacherRequested();
+  void checkForUpdatesSilently();
 
 private:
   void activateOrAddSubWindow(QWidget *widget, const QString &title);
