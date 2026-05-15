@@ -25,7 +25,7 @@ namespace student {
 
 inline constexpr const char *kOrganizationName = "ClassLAN";
 inline constexpr const char *kStudentAppName = "Student";
-inline constexpr const char *kVersion = "0.0.1";
+inline constexpr const char *kVersion = "0.0.2";
 inline constexpr const char *kConfigFileName = "StudentConfig.ini";
 inline constexpr const char *kDebugLogFileName = "Student.log";
 

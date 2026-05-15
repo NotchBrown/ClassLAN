@@ -51,7 +51,7 @@ namespace teacher {
 
 inline constexpr const char *kOrganizationName = "ClassLAN";
 inline constexpr const char *kTeacherAppName = "Teacher";
-inline constexpr const char *kVersion = "0.0.1";
+inline constexpr const char *kVersion = "0.0.2";
 inline constexpr const char *kPathConfigFileName = "StudentDB.ini";
 inline constexpr const char *kDebugLogFileName = "Teacher.log";
 

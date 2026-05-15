@@ -2,7 +2,7 @@
 <Package>
     <DisplayName>ClassLAN Student</DisplayName>
     <Description>Student application for attendance and screen sharing</Description>
-    <Version>0.0.1</Version>
+    <Version>0.0.2</Version>
     <ReleaseDate>2026-05-12</ReleaseDate>
     <Name>com.classlan.student</Name>
     <Dependencies></Dependencies>

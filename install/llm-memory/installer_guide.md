@@ -57,7 +57,7 @@ install/
 ```xml
 <Installer>
     <Name>ClassLAN Teacher</Name>        <!-- 应用名称 -->
-    <Version>0.0.1</Version>            <!-- 版本号 -->
+    <Version>0.0.2</Version>            <!-- 版本号 -->
     <Title>ClassLAN Teacher</Title>     <!-- 安装程序标题 -->
     <Publisher>ClassLAN Team</Publisher> <!-- 发布者 -->
     <StartMenuDir>ClassLAN</StartMenuDir> <!-- 开始菜单目录 -->
@@ -76,7 +76,7 @@ install/
 ```xml
 <Package>
     <DisplayName>ClassLAN Teacher</DisplayName>
-    <Version>0.0.1</Version>
+    <Version>0.0.2</Version>
     <Licenses>
         <License name="ClassLAN License" file="ClassLAN.txt" />
         <License name="GNU GPLv3" file="GPL.txt" />
@@ -181,7 +181,7 @@ JavaScript 安装脚本：
 
 ## 版本号管理
 
-当前版本：**V0.0.1**
+当前版本：**V0.0.2**
 
 使用语义化版本控制：`主版本.次版本.修订版本`
 

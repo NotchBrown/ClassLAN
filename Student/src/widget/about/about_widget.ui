@@ -63,7 +63,7 @@
    <item>
     <widget class="QLabel" name="labelVersion">
      <property name="text">
-      <string>Version 0.0.1</string>
+      <string>Version 0.0.2</string>
      </property>
      <property name="alignment">
       <set>Qt::AlignmentFlag::AlignCenter</set>
